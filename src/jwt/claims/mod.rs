@@ -34,6 +34,10 @@ pub use extra::ClaimName;
 
 pub use dates::NumericDate;
 
+pub use dates::LeewayErrors;
+
+pub(crate) use dates::Leeway;
+
 pub use extra::ExtraClaimErrors;
 
 pub use dates::NumericDateErrors;

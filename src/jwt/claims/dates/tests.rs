@@ -1,8 +1,16 @@
+use super::Leeway;
+
 use serde_json::json;
 
 use super::NumericDate;
 
+use std::time::Duration;
+
+use super::LeewayErrors;
+
 use super::NumericDateErrors;
+
+use super::constants::MAX_LEEWAY;
 
 use super::constants::MAX_NUMERIC_DATE;
 
@@ -48,5 +56,26 @@ fn a_number_written_as_a_string_is_not_a_date() {
     assert_eq!(
         NumericDate::read(json!("1700000000")),
         Err(NumericDateErrors::WrongType)
+    );
+}
+
+/// RFC 7519 §4.1.4 and §4.1.5: "some small leeway, usually no more than a few minutes", five at
+/// most here, in whole seconds as a NumericDate is: more or a fraction is refused, never lowered or
+/// truncated.
+#[test]
+fn a_leeway_is_whole_seconds_up_to_five_minutes() {
+    assert_eq!(
+        Leeway::new(Duration::from_secs(MAX_LEEWAY)).map(Leeway::as_secs),
+        Ok(MAX_LEEWAY)
+    );
+
+    assert_eq!(
+        Leeway::new(Duration::from_secs(MAX_LEEWAY + 1)),
+        Err(LeewayErrors::TooLong)
+    );
+
+    assert_eq!(
+        Leeway::new(Duration::from_millis(1_500)),
+        Err(LeewayErrors::NotWholeSeconds)
     );
 }

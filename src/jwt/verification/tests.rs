@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use crate::jws::Jws;
 
 use crate::jwt::Jwt;
@@ -112,6 +114,35 @@ fn the_instant_given_judges_exp_and_nbf() {
             ClaimsExpectationErrors::Expired
         ))
     );
+}
+
+/// The leeway given is the one the dates are judged with: two seconds past its `exp`, the token is
+/// refused without one and taken with five.
+#[test]
+fn the_leeway_given_judges_exp_and_nbf() {
+    let token = signed(r#"{"aud":"urn:rs","exp":10}"#);
+
+    let refusal_with = |secs| {
+        Jwt::verifier(&token)
+            .unwrap()
+            .claims()
+            .audience(Audience::single("urn:rs").unwrap())
+            .at(NumericDate::new(12).unwrap())
+            .leeway(Duration::from_secs(secs))
+            .unwrap()
+            .headers()
+            .verify(&key())
+            .err()
+    };
+
+    assert_eq!(
+        refusal_with(0),
+        Some(JwtVerificationErrors::Claims(
+            ClaimsExpectationErrors::Expired
+        ))
+    );
+
+    assert_eq!(refusal_with(5), None);
 }
 
 /// Claims all as expected never stand in for the signature: another key of the same alg refuses

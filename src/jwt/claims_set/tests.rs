@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use serde_json::json;
 
 use super::Claims;
@@ -5,6 +7,8 @@ use super::Claims;
 use super::Expected;
 
 use crate::jwt::Issuer;
+
+use crate::jwt::Leeway;
 
 use crate::jwt::Subject;
 
@@ -61,7 +65,18 @@ fn expecting_nothing() -> Claims<Expected> {
 
 /// `claims` judged at the instant `secs`, or by the clock of the system without one.
 fn dated(claims: &str, secs: Option<u64>) -> Result<(), ClaimsExpectationErrors> {
-    read(claims).check_dates(secs.map(|secs| NumericDate::new(secs).unwrap()))
+    read(claims).check_dates(
+        secs.map(|secs| NumericDate::new(secs).unwrap()),
+        Leeway::default(),
+    )
+}
+
+/// `claims` judged at the instant `secs` with a leeway of `leeway` seconds.
+fn lenient(claims: &str, secs: u64, leeway: u64) -> Result<(), ClaimsExpectationErrors> {
+    read(claims).check_dates(
+        Some(NumericDate::new(secs).unwrap()),
+        Leeway::new(Duration::from_secs(leeway)).unwrap(),
+    )
 }
 
 fn judged(claims: &str, expected: &Claims<Expected>) -> Result<(), ClaimsExpectationErrors> {
@@ -149,6 +164,23 @@ fn at_its_nbf_a_token_is_valid() {
     assert_eq!(dated(r#"{"nbf":10}"#, Some(10)), Ok(()));
     assert_eq!(
         dated(r#"{"nbf":10}"#, Some(9)),
+        Err(ClaimsExpectationErrors::NotYetValid)
+    );
+}
+
+/// RFC 7519 §4.1.4, §4.1.5: the leeway moves `exp` later and `nbf` earlier by as much, and each
+/// edge keeps its side: at `exp` and the leeway the token has expired, at `nbf` less it is valid.
+#[test]
+fn the_leeway_moves_exp_later_and_nbf_earlier() {
+    assert_eq!(lenient(r#"{"exp":10}"#, 14, 5), Ok(()));
+    assert_eq!(
+        lenient(r#"{"exp":10}"#, 15, 5),
+        Err(ClaimsExpectationErrors::Expired)
+    );
+
+    assert_eq!(lenient(r#"{"nbf":10}"#, 5, 5), Ok(()));
+    assert_eq!(
+        lenient(r#"{"nbf":10}"#, 4, 5),
         Err(ClaimsExpectationErrors::NotYetValid)
     );
 }

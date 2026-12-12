@@ -29,10 +29,12 @@ pub enum ClaimsExpectationErrors {
     /// (RFC 7519 §4.1.3).
     AudNotExpected,
 
-    /// Its `exp` is not after the instant it is judged at (RFC 7519 §4.1.4).
+    /// The instant it is judged at is not before its `exp` and the leeway after it
+    /// (RFC 7519 §4.1.4).
     Expired,
 
-    /// Its `nbf` is after the instant it is judged at (RFC 7519 §4.1.5).
+    /// The instant it is judged at, and the leeway after it, are before its `nbf`
+    /// (RFC 7519 §4.1.5).
     NotYetValid,
 
     /// The clock of the system, asked for the instant because none was given, is before the epoch

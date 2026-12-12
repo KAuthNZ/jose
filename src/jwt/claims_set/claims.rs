@@ -10,6 +10,8 @@ use crate::jwt::JwtId;
 
 use crate::jwt::Issuer;
 
+use crate::jwt::Leeway;
+
 use crate::jwt::Subject;
 
 use crate::jws::Verified;
@@ -149,15 +151,16 @@ impl Claims<Unverified> {
         self.check_aud(expected.aud.as_ref())
     }
 
-    /// `exp` and `nbf` whenever they come (RFC 7519 §4.1.4, §4.1.5), at the instant given or else
-    /// by the clock of the system, read only when one of them came.
+    /// `exp` and `nbf` whenever they come (RFC 7519 §4.1.4, §4.1.5), with the leeway given, at the
+    /// instant given or else by the clock of the system, read only when one of them came.
     pub(crate) fn check_dates(
         &self,
         at: Option<NumericDate>,
+        leeway: Leeway,
     ) -> Result<(), ClaimsExpectationErrors> {
-        self.check_exp(at)?;
+        self.check_exp(at, leeway)?;
 
-        self.check_nbf(at)
+        self.check_nbf(at, leeway)
     }
 
     /// Only once the signature over them is proven.
@@ -220,10 +223,14 @@ impl Claims<Unverified> {
         }
     }
 
-    /// Valid only before `exp` (RFC 7519 §4.1.4).
-    fn check_exp(&self, at: Option<NumericDate>) -> Result<(), ClaimsExpectationErrors> {
+    /// Valid only before `exp` and the leeway after it (RFC 7519 §4.1.4).
+    fn check_exp(
+        &self,
+        at: Option<NumericDate>,
+        leeway: Leeway,
+    ) -> Result<(), ClaimsExpectationErrors> {
         if let Some(exp) = self.exp
-            && Self::instant(at)? >= exp
+            && Self::instant(at)?.as_secs() >= exp.as_secs() + leeway.as_secs()
         {
             return Err(ClaimsExpectationErrors::Expired);
         }
@@ -231,10 +238,14 @@ impl Claims<Unverified> {
         Ok(())
     }
 
-    /// Valid from `nbf` on (RFC 7519 §4.1.5).
-    fn check_nbf(&self, at: Option<NumericDate>) -> Result<(), ClaimsExpectationErrors> {
+    /// Valid from the leeway before `nbf` on (RFC 7519 §4.1.5).
+    fn check_nbf(
+        &self,
+        at: Option<NumericDate>,
+        leeway: Leeway,
+    ) -> Result<(), ClaimsExpectationErrors> {
         if let Some(nbf) = self.nbf
-            && Self::instant(at)? < nbf
+            && Self::instant(at)?.as_secs() + leeway.as_secs() < nbf.as_secs()
         {
             return Err(ClaimsExpectationErrors::NotYetValid);
         }

@@ -41,9 +41,13 @@ pub use claims_set::Claims;
 
 pub use claims::NumericDate;
 
+pub use claims::LeewayErrors;
+
 pub use claims_set::Expected;
 
 pub use claims_set::Unsigned;
+
+pub(crate) use claims::Leeway;
 
 pub use jwt_builder::JwtBuilder;
 

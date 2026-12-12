@@ -1,10 +1,14 @@
 use std::ops::Deref;
 
+use std::time::Duration;
+
 use crate::jwt::Jwt;
 
 use crate::jwt::Claims;
 
 use crate::jwt::Issuer;
+
+use crate::jwt::Leeway;
 
 use crate::jwt::Subject;
 
@@ -28,6 +32,8 @@ use crate::jws::ContentType;
 
 use crate::jwt::NumericDate;
 
+use crate::jwt::LeewayErrors;
+
 use crate::jwt::ClaimsBuilder;
 
 use crate::header::HeaderBuilder;
@@ -43,8 +49,8 @@ use super::jwt_read_errors::JwtReadErrors;
 use super::jwt_verification_errors::JwtVerificationErrors;
 
 /// The side of a JWT being opened: the token received, read at once and NOT authenticated, what
-/// you expect of its claims and the instant its dates are judged at. A compact JWS, as RFC 7519 §3
-/// makes every signed JWT, and its payload read as a claims set.
+/// you expect of its claims, and the instant and the leeway its dates are judged with. A compact
+/// JWS, as RFC 7519 §3 makes every signed JWT, and its payload read as a claims set.
 #[derive(Debug)]
 pub struct Verifying<'t> {
     compact: UnverifiedCompact<'t>,
@@ -55,6 +61,9 @@ pub struct Verifying<'t> {
 
     /// Not a claim: what `exp` and `nbf` are judged at, or the clock of the system without it.
     at: Option<NumericDate>,
+
+    /// Not a claim either: how long past `exp` and before `nbf` the token is still taken.
+    leeway: Leeway,
 }
 
 impl Jwt {
@@ -101,6 +110,7 @@ impl Jwt {
             claims,
             expected: Claims::<Expected>::new(),
             at: None,
+            leeway: Leeway::default(),
         }))
     }
 }
@@ -161,6 +171,18 @@ impl<'t> ClaimsBuilder<Verifying<'t>> {
         self
     }
 
+    /// How long past its `exp` and before its `nbf` it is still taken, for the clock of who issued
+    /// it and yours to differ: "some small leeway, usually no more than a few minutes, to account
+    /// for clock skew" (RFC 7519 §4.1.4, §4.1.5). None without it.
+    ///
+    /// Whole seconds, as a NumericDate is, and five minutes at most: a fraction or more is refused,
+    /// never truncated or lowered.
+    pub fn leeway(mut self, leeway: Duration) -> Result<Self, LeewayErrors> {
+        self.target_mut().leeway = Leeway::new(leeway)?;
+
+        Ok(self)
+    }
+
     /// Its header, last before the key.
     pub fn headers(self) -> HeaderBuilder<Verifying<'t>> {
         HeaderBuilder::new(self.into_target())
@@ -213,9 +235,9 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
 
     /// Every rule before the key, each after what it depends on: every extension in `crit`
     /// understood (RFC 7515 §4.1.11), the `alg` of the token the one of the type of the key
-    /// (RFC 8725 §3.1), and the claims what you expected (RFC 7519 §4.1), `exp` and `nbf` by the
-    /// clock of the system unless an instant was given. Then the signature: a token any rule
-    /// refuses costs no cryptography.
+    /// (RFC 8725 §3.1), and the claims what you expected (RFC 7519 §4.1), `exp` and `nbf` with the
+    /// leeway given and by the clock of the system unless an instant was given. Then the signature:
+    /// a token any rule refuses costs no cryptography.
     ///
     /// ```
     /// use kauthnz_jose::key::Key;
@@ -269,6 +291,7 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
             claims,
             expected,
             at,
+            leeway,
         } = self.into_target();
 
         compact.header().check_crit()?;
@@ -277,7 +300,7 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
 
         claims.check(&expected)?;
 
-        claims.check_dates(at)?;
+        claims.check_dates(at, leeway)?;
 
         // crit and alg again inside, so the verify of the JWS stays the only way to its signature.
         let header = compact.verify(key)?.into_header();
