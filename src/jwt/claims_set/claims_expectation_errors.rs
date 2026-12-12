@@ -40,6 +40,10 @@ pub enum ClaimsExpectationErrors {
     /// The clock of the system, asked for the instant because none was given, is before the epoch
     /// or after 9999.
     Clock(NumericDateErrors),
+
+    /// The claims do not fit the type they are read as: a member it needs is missing or of another
+    /// type. Said without the words of serde, which would repeat text from the token.
+    DoesNotFit,
 }
 
 impl fmt::Display for ClaimsExpectationErrors {
@@ -66,6 +70,8 @@ impl fmt::Display for ClaimsExpectationErrors {
             Self::NotYetValid => f.write_str("`nbf` has not come"),
 
             Self::Clock(error) => write!(f, "the clock of the system is {error}"),
+
+            Self::DoesNotFit => f.write_str("the claims do not fit the type they are read as"),
         }
     }
 }

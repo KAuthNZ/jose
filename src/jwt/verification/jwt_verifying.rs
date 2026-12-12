@@ -2,6 +2,8 @@ use std::ops::Deref;
 
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
+
 use crate::jwt::Jwt;
 
 use crate::jwt::Claims;
@@ -13,6 +15,8 @@ use crate::jwt::Leeway;
 use crate::jwt::Subject;
 
 use crate::jws::Header;
+
+use crate::jws::Verified;
 
 use crate::jwt::Expected;
 
@@ -41,6 +45,8 @@ use crate::header::HeaderBuilder;
 use crate::jws::UnverifiedCompact;
 
 use crate::jws::HeaderRequirementErrors;
+
+use crate::jwt::ClaimsExpectationErrors;
 
 use super::verified_jwt::VerifiedJwt;
 
@@ -286,6 +292,79 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
     where
         V: Verifier,
     {
+        let (header, claims) = self.verify_reading(key, Ok)?;
+
+        Ok(VerifiedJwt::new(header, claims.into_verified()))
+    }
+
+    /// As [`verify`](Self::verify), with the claims read as your own type `C`: the extra claims
+    /// carry no type of their own (RFC 7519 §4.2, §4.3), so `C` says it, by the name of each
+    /// member. After every other rule and before the signature, claims that do not fit `C` refuse
+    /// the token, so a `C` only ever comes out of a token verified.
+    ///
+    /// ```
+    /// use serde::Deserialize;
+    ///
+    /// use kauthnz_jose::key::Key;
+    ///
+    /// use kauthnz_jose::jws::Jws;
+    ///
+    /// use kauthnz_jose::jwt::Jwt;
+    ///
+    /// use kauthnz_jose::jwa::Hs256;
+    ///
+    /// use kauthnz_jose::key::Secret;
+    ///
+    /// use kauthnz_jose::jwt::Audience;
+    ///
+    /// #[derive(Deserialize)]
+    /// struct AccessToken {
+    ///     sub: String,
+    ///
+    ///     #[serde(rename = "companyId")]
+    ///     company_id: String,
+    /// }
+    ///
+    /// let key = Key::<Secret<Hs256>>::from_bytes(&[0x2a; 32])?;
+    ///
+    /// let token = Jws::signer()
+    ///     .compact()
+    ///     .payload(r#"{"sub":"alice","aud":"https://rs.example","companyId":"acme-42"}"#)
+    ///     .sign(&key)?;
+    ///
+    /// let jwt = Jwt::verifier(&token)?
+    ///     .claims()
+    ///     .audience(Audience::single("https://rs.example")?)
+    ///     .headers()
+    ///     .verify_as::<AccessToken>(&key)?;
+    ///
+    /// assert_eq!(jwt.claims().sub, "alice");
+    ///
+    /// assert_eq!(jwt.claims().company_id, "acme-42");
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    // `impl Verifier` and not a named `V` with `where`, as everywhere else: the key's type then
+    // takes no place in the turbofish, which names only `C`, `verify_as::<AccessToken>(&key)`.
+    pub fn verify_as<C>(self, key: &impl Verifier) -> Result<VerifiedJwt<C>, JwtVerificationErrors>
+    where
+        C: DeserializeOwned,
+    {
+        let (header, claims) = self.verify_reading(key, Claims::read_as)?;
+
+        Ok(VerifiedJwt::new(header, claims))
+    }
+
+    /// Every rule before the key, `read` the last of them, then the signature: the header it
+    /// signed and what `read` took of the claims, given only once the signature is proven.
+    fn verify_reading<V, R, F>(
+        self,
+        key: &V,
+        read: F,
+    ) -> Result<(Header<Verified>, R), JwtVerificationErrors>
+    where
+        V: Verifier,
+        F: FnOnce(Claims<Unverified>) -> Result<R, ClaimsExpectationErrors>,
+    {
         let Verifying {
             compact,
             claims,
@@ -302,10 +381,12 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
 
         claims.check_dates(at, leeway)?;
 
+        let read = read(claims)?;
+
         // crit and alg again inside, so the verify of the JWS stays the only way to its signature.
         let header = compact.verify(key)?.into_header();
 
-        Ok(VerifiedJwt::new(header, claims.into_verified()))
+        Ok((header, read))
     }
 }
 

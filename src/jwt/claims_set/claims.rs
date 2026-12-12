@@ -6,6 +6,8 @@ use serde_json::Map;
 
 use serde_json::Value;
 
+use serde::de::DeserializeOwned;
+
 use crate::jwt::JwtId;
 
 use crate::jwt::Issuer;
@@ -161,6 +163,16 @@ impl Claims<Unverified> {
         self.check_exp(at, leeway)?;
 
         self.check_nbf(at, leeway)
+    }
+
+    /// The claims read as your own type `C`, by the name of each member: the extra ones carry no
+    /// type of their own (RFC 7519 §4.2, §4.3), so `C` says it. Claims that do not fit, a member
+    /// `C` needs missing or of another type, refuse the token; nothing is converted to fit.
+    pub(crate) fn read_as<C>(self) -> Result<C, ClaimsExpectationErrors>
+    where
+        C: DeserializeOwned,
+    {
+        serde_json::from_value(self.into_value()).map_err(|_| ClaimsExpectationErrors::DoesNotFit)
     }
 
     /// Only once the signature over them is proven.
@@ -330,9 +342,16 @@ impl Claims<Unsigned> {
         Ok(())
     }
 
-    /// The claims set as it is signed, without whitespace, `aud` in the form it was given. No
-    /// extra claim can take a registered name, so none is written twice.
+    /// The claims set as it is signed, without whitespace.
     pub(crate) fn into_json(self) -> String {
+        self.into_value().to_string()
+    }
+}
+
+impl<S> Claims<S> {
+    /// The claims set as a JSON object, `aud` in the form it was given or came. No extra claim can
+    /// take a registered name, so none is written twice.
+    fn into_value(self) -> Value {
         let registered = [
             ("iss", self.iss.map(|iss| Value::from(iss.as_str()))),
             ("sub", self.sub.map(|sub| Value::from(sub.as_str()))),
@@ -358,11 +377,9 @@ impl Claims<Unsigned> {
                 .filter_map(|(name, value)| value.map(|value| (name.to_owned(), value))),
         );
 
-        Value::Object(members).to_string()
+        Value::Object(members)
     }
-}
 
-impl<S> Claims<S> {
     /// Nothing set: only for what is written, never for what came.
     fn empty() -> Self {
         Self {

@@ -5,16 +5,17 @@ use crate::jws::Header;
 use crate::jws::Verified;
 
 /// A JWT whose signature your key checked and whose claims are what you expected: the header and
-/// the claims are the ones it signed.
+/// the claims are the ones it signed. `C` its claims as this crate reads them, or as the type of
+/// yours they were verified as (`verify_as`).
 #[derive(Debug, Clone, PartialEq)]
-pub struct VerifiedJwt {
+pub struct VerifiedJwt<C = Claims<Verified>> {
     header: Header<Verified>,
 
-    claims: Claims<Verified>,
+    claims: C,
 }
 
-impl VerifiedJwt {
-    pub(crate) fn new(header: Header<Verified>, claims: Claims<Verified>) -> Self {
+impl<C> VerifiedJwt<C> {
+    pub(crate) fn new(header: Header<Verified>, claims: C) -> Self {
         Self { header, claims }
     }
 
@@ -22,11 +23,11 @@ impl VerifiedJwt {
         &self.header
     }
 
-    pub fn claims(&self) -> &Claims<Verified> {
+    pub fn claims(&self) -> &C {
         &self.claims
     }
 
-    pub fn into_claims(self) -> Claims<Verified> {
+    pub fn into_claims(self) -> C {
         self.claims
     }
 }

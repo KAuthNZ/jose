@@ -113,6 +113,12 @@ optional = true
 default-features = false
 features = ["alloc", "zeroize", "rand_core"]
 
+# Only for the tests and the doc examples: claims read as a type of yours, derived as an
+# application derives it. The library itself never derives.
+[dev-dependencies.serde]
+version = "1.0.229"
+features = ["derive"]
+
 [lints.rust]
 unsafe_code = "forbid"
 

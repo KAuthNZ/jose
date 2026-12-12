@@ -1,5 +1,7 @@
 use std::time::Duration;
 
+use serde::Deserialize;
+
 use crate::jws::Jws;
 
 use crate::jwt::Jwt;
@@ -13,6 +15,8 @@ use crate::key::Secret;
 use crate::jwt::Audience;
 
 use crate::jwt::NumericDate;
+
+use crate::jwt::VerifiedJwt;
 
 use crate::jws::VerifierErrors;
 
@@ -158,4 +162,68 @@ fn claims_as_expected_still_need_the_signature() {
         )))
     );
     assert_eq!(refusal(&token, &key()), None);
+}
+
+/// The claims of a token as an application reads them, its extra claim in its own name.
+#[derive(Debug, PartialEq, Deserialize)]
+struct AccessToken {
+    aud: String,
+
+    #[serde(rename = "companyId")]
+    company_id: String,
+}
+
+/// What verifying refuses with the claims read as an `AccessToken`, expecting `urn:rs`.
+fn refusal_as(token: &str, key: &Key<Secret<Hs256>>) -> Option<JwtVerificationErrors> {
+    Jwt::verifier(token)
+        .unwrap()
+        .claims()
+        .audience(Audience::single("urn:rs").unwrap())
+        .headers()
+        .verify_as::<AccessToken>(key)
+        .err()
+}
+
+/// RFC 7519 §4.2, §4.3: an extra claim carries no type of its own, the type it is read as says
+/// it; and claims that fit never stand in for the signature.
+#[test]
+fn verify_as_reads_the_claims_as_your_type_only_from_a_token_verified() {
+    let token = signed(r#"{"aud":"urn:rs","companyId":"acme-42"}"#);
+
+    let jwt: VerifiedJwt<AccessToken> = Jwt::verifier(&token)
+        .unwrap()
+        .claims()
+        .audience(Audience::single("urn:rs").unwrap())
+        .headers()
+        .verify_as(&key())
+        .unwrap();
+
+    assert_eq!(
+        jwt.into_claims(),
+        AccessToken {
+            aud: "urn:rs".to_owned(),
+            company_id: "acme-42".to_owned(),
+        }
+    );
+
+    assert_eq!(
+        refusal_as(&token, &other_key()),
+        Some(JwtVerificationErrors::Token(VerificationErrors::Verifier(
+            VerifierErrors::InvalidSignature
+        )))
+    );
+}
+
+/// Claims that do not fit are refused before the signature, a forged token included, and never
+/// converted to fit: a number where the type has a string is not taken.
+#[test]
+fn claims_that_do_not_fit_are_refused_before_the_signature() {
+    let token = signed(r#"{"aud":"urn:rs","companyId":42}"#);
+
+    assert_eq!(
+        refusal_as(&token, &other_key()),
+        Some(JwtVerificationErrors::Claims(
+            ClaimsExpectationErrors::DoesNotFit
+        ))
+    );
 }
