@@ -85,6 +85,21 @@ fn aud_is_signed_in_the_form_it_was_given() {
     }
 }
 
+/// RFC 7519 §4.1.6: with no `iat` given, the clock of the system when it is signed says when it was
+/// issued.
+#[test]
+fn without_an_iat_the_clock_at_signing_gives_it() {
+    let before = NumericDate::now().unwrap();
+
+    let token = Jwt::signer().claims().sign(&key()).unwrap();
+
+    let after = NumericDate::now().unwrap();
+
+    let iat = Jwt::verifier(&token).unwrap().claims().iat().unwrap();
+
+    assert!(before <= iat && iat <= after);
+}
+
 /// Each extra claim is checked against those set before it, whichever setter set each.
 #[test]
 fn an_extra_claim_set_twice_is_refused_when_set_again() {

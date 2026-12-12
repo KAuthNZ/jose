@@ -26,13 +26,13 @@ use crate::jwt::JwtBuilder;
 
 use crate::jwt::NumericDate;
 
-use crate::jws::SigningErrors;
-
 use crate::jwt::ClaimsBuilder;
 
 use crate::jws::CompactSigning;
 
 use crate::header::HeaderBuilder;
+
+use crate::jwt::JwtSigningErrors;
 
 use crate::jwt::ExtraClaimErrors;
 
@@ -134,7 +134,7 @@ impl ClaimsBuilder<Signing> {
         self
     }
 
-    /// `iat` (RFC 7519 §4.1.6).
+    /// `iat` (RFC 7519 §4.1.6). Without it, the clock of the system when it is signed.
     pub fn issued_at(mut self, iat: NumericDate) -> Self {
         self.target_mut().claims.issued_at(iat);
 
@@ -177,7 +177,8 @@ impl ClaimsBuilder<Signing> {
     }
 
     /// The claims set as the payload of a compact JWS, the key signing it with its own `alg`
-    /// (RFC 7519 §7.1).
+    /// (RFC 7519 §7.1). Its `iat` is the one given, or else the clock of the system read here, once
+    /// (RFC 7519 §4.1.6).
     ///
     /// ```
     /// use kauthnz_jose::key::Key;
@@ -192,8 +193,6 @@ impl ClaimsBuilder<Signing> {
     ///
     /// use kauthnz_jose::jwt::Audience;
     ///
-    /// use kauthnz_jose::jwt::NumericDate;
-    ///
     /// let key = Key::<Secret<Hs256>>::from_bytes(&[0x2a; 32])?;
     ///
     /// let token = Jwt::signer()
@@ -202,7 +201,6 @@ impl ClaimsBuilder<Signing> {
     ///     .claims()
     ///     .issuer(Issuer::new("https://as.example")?)
     ///     .audience(Audience::single("https://rs.example")?)
-    ///     .issued_at(NumericDate::now()?)
     ///     .extra("scope", "read write")?
     ///     .sign(&key)?;
     ///
@@ -214,26 +212,38 @@ impl ClaimsBuilder<Signing> {
     ///     .verify(&key)?;
     ///
     /// assert_eq!(jwt.claims().extra()["scope"], "read write");
+    ///
+    /// // No `iat` was given: the clock of the system, when it was signed.
+    /// assert!(jwt.claims().iat().is_some());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn sign<S>(self, key: &S) -> Result<CompactJws, SigningErrors>
+    pub fn sign<S>(self, key: &S) -> Result<CompactJws, JwtSigningErrors>
     where
         S: Signer,
     {
         let Signing { header, claims } = self.into_target();
 
-        CompactSigning::new(header, claims.into_json().into_bytes()).sign(key)
+        Ok(CompactSigning::new(header, Self::payload(claims)?).sign(key)?)
     }
 
     /// As [`sign`](Self::sign), with the public key of `key` in the header as its `jwk` (RFC 7515
     /// §4.1.3), as [`CompactSigning::sign_embedding_jwk`] writes it.
-    pub fn sign_embedding_jwk<S>(self, key: &S) -> Result<CompactJws, SigningErrors>
+    pub fn sign_embedding_jwk<S>(self, key: &S) -> Result<CompactJws, JwtSigningErrors>
     where
         S: Signer + Publishes,
     {
         let Signing { header, claims } = self.into_target();
 
-        CompactSigning::new(header, claims.into_json().into_bytes()).sign_embedding_jwk(key)
+        Ok(CompactSigning::new(header, Self::payload(claims)?).sign_embedding_jwk(key)?)
+    }
+
+    /// The claims set as it is signed, its `iat` the one given or the clock of the system.
+    fn payload(mut claims: Claims<Unsigned>) -> Result<Vec<u8>, JwtSigningErrors> {
+        if claims.iat().is_none() {
+            claims.issued_at(NumericDate::now().map_err(JwtSigningErrors::Clock)?);
+        }
+
+        Ok(claims.into_json().into_bytes())
     }
 }
 

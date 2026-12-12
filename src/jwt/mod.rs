@@ -59,6 +59,8 @@ pub use claims::ExtraClaimErrors;
 
 pub use claims::NumericDateErrors;
 
+pub use signing::JwtSigningErrors;
+
 pub use verification::JwtReadErrors;
 
 pub use claims_builder::ClaimsBuilder;
