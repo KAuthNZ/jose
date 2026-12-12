@@ -10,6 +10,8 @@ use crate::key::Secret;
 
 use crate::jwt::Audience;
 
+use crate::jwt::NumericDate;
+
 use crate::jws::VerifierErrors;
 
 use crate::jws::VerificationErrors;
@@ -74,6 +76,40 @@ fn crit_is_judged_before_the_claims() {
         refusal(&token, &key()),
         Some(JwtVerificationErrors::Token(
             VerificationErrors::CritNotUnderstood
+        ))
+    );
+}
+
+/// The instant given is the one `exp` and `nbf` are judged at, not the clock of the system, by
+/// which a token that expired in 1970 is refused.
+#[test]
+fn the_instant_given_judges_exp_and_nbf() {
+    let token = signed(r#"{"aud":"urn:rs","nbf":5,"exp":10}"#);
+
+    let refusal_at = |secs| {
+        Jwt::verifier(&token)
+            .unwrap()
+            .claims()
+            .audience(Audience::single("urn:rs").unwrap())
+            .at(NumericDate::new(secs).unwrap())
+            .headers()
+            .verify(&key())
+            .err()
+    };
+
+    assert_eq!(refusal_at(5), None);
+
+    assert_eq!(
+        refusal_at(4),
+        Some(JwtVerificationErrors::Claims(
+            ClaimsExpectationErrors::NotYetValid
+        ))
+    );
+
+    assert_eq!(
+        refusal_at(10),
+        Some(JwtVerificationErrors::Claims(
+            ClaimsExpectationErrors::Expired
         ))
     );
 }

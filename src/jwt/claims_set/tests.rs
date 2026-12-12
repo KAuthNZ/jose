@@ -59,12 +59,9 @@ fn expecting_nothing() -> Claims<Expected> {
     Claims::<Expected>::new()
 }
 
-fn at(secs: u64) -> Claims<Expected> {
-    let mut expected = Claims::<Expected>::new();
-
-    expected.at(NumericDate::new(secs).unwrap());
-
-    expected
+/// `claims` judged at the instant `secs`, or by the clock of the system without one.
+fn dated(claims: &str, secs: Option<u64>) -> Result<(), ClaimsExpectationErrors> {
+    read(claims).check_dates(secs.map(|secs| NumericDate::new(secs).unwrap()))
 }
 
 fn judged(claims: &str, expected: &Claims<Expected>) -> Result<(), ClaimsExpectationErrors> {
@@ -139,9 +136,9 @@ fn sub_is_compared_only_when_you_name_one() {
 /// RFC 7519 §4.1.4: the instant must be before `exp`, so at `exp` itself the token has expired.
 #[test]
 fn at_its_exp_a_token_has_expired() {
-    assert_eq!(judged(r#"{"exp":10}"#, &at(9)), Ok(()));
+    assert_eq!(dated(r#"{"exp":10}"#, Some(9)), Ok(()));
     assert_eq!(
-        judged(r#"{"exp":10}"#, &at(10)),
+        dated(r#"{"exp":10}"#, Some(10)),
         Err(ClaimsExpectationErrors::Expired)
     );
 }
@@ -149,9 +146,9 @@ fn at_its_exp_a_token_has_expired() {
 /// RFC 7519 §4.1.5: the instant must be after or equal to `nbf`, so at `nbf` itself it is valid.
 #[test]
 fn at_its_nbf_a_token_is_valid() {
-    assert_eq!(judged(r#"{"nbf":10}"#, &at(10)), Ok(()));
+    assert_eq!(dated(r#"{"nbf":10}"#, Some(10)), Ok(()));
     assert_eq!(
-        judged(r#"{"nbf":10}"#, &at(9)),
+        dated(r#"{"nbf":10}"#, Some(9)),
         Err(ClaimsExpectationErrors::NotYetValid)
     );
 }
@@ -160,11 +157,11 @@ fn at_its_nbf_a_token_is_valid() {
 #[test]
 fn without_an_instant_the_clock_of_the_system_judges() {
     assert_eq!(
-        judged(r#"{"exp":1}"#, &expecting_nothing()),
+        dated(r#"{"exp":1}"#, None),
         Err(ClaimsExpectationErrors::Expired)
     );
     assert_eq!(
-        judged(r#"{"nbf":253402300799}"#, &expecting_nothing()),
+        dated(r#"{"nbf":253402300799}"#, None),
         Err(ClaimsExpectationErrors::NotYetValid)
     );
 }

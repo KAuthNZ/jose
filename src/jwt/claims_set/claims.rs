@@ -140,18 +140,24 @@ impl Claims<Unverified> {
 
     /// What you expect of them, claim by claim in the order of RFC 7519 §4.1, the first that is
     /// not what you expect said. An `iss` or an `aud` that came is never left unchecked: with none
-    /// expected, it refuses the token. A `sub` only if you expect one. `exp` and `nbf` whenever
-    /// they come, at the instant given or else by the clock of the system.
+    /// expected, it refuses the token. A `sub` only if you expect one.
     pub(crate) fn check(&self, expected: &Claims<Expected>) -> Result<(), ClaimsExpectationErrors> {
         self.check_iss(expected.iss.as_ref())?;
 
         self.check_sub(expected.sub.as_ref())?;
 
-        self.check_aud(expected.aud.as_ref())?;
+        self.check_aud(expected.aud.as_ref())
+    }
 
-        self.check_exp(expected.exp)?;
+    /// `exp` and `nbf` whenever they come (RFC 7519 §4.1.4, §4.1.5), at the instant given or else
+    /// by the clock of the system, read only when one of them came.
+    pub(crate) fn check_dates(
+        &self,
+        at: Option<NumericDate>,
+    ) -> Result<(), ClaimsExpectationErrors> {
+        self.check_exp(at)?;
 
-        self.check_nbf(expected.nbf)
+        self.check_nbf(at)
     }
 
     /// Only once the signature over them is proven.
@@ -245,8 +251,9 @@ impl Claims<Unverified> {
     }
 }
 
-/// Only what verifying compares is ever set: `iat`, `jti` and the extra claims say something of
-/// one token alone, and nothing can be expected of them before it comes.
+/// Only what verifying compares is ever set: who issued it, for whom and about whom. `exp` and
+/// `nbf` are judged at an instant, which is no claim; `iat`, `jti` and the extra claims say
+/// something of one token alone, and nothing can be expected of them before it comes.
 impl Claims<Expected> {
     pub(crate) fn new() -> Self {
         Self::empty()
@@ -262,13 +269,6 @@ impl Claims<Expected> {
 
     pub(crate) fn audience(&mut self, audience: Audience) {
         self.aud = Some(audience);
-    }
-
-    /// The instant the token must be valid at: its `exp` after it, its `nbf` not after it.
-    pub(crate) fn at(&mut self, now: NumericDate) {
-        self.exp = Some(now);
-
-        self.nbf = Some(now);
     }
 }
 

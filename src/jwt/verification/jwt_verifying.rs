@@ -42,9 +42,9 @@ use super::jwt_read_errors::JwtReadErrors;
 
 use super::jwt_verification_errors::JwtVerificationErrors;
 
-/// The side of a JWT being opened: the token received, read at once and NOT authenticated, and
-/// what you expect of its claims. A compact JWS, as RFC 7519 §3 makes every signed JWT, and its
-/// payload read as a claims set.
+/// The side of a JWT being opened: the token received, read at once and NOT authenticated, what
+/// you expect of its claims and the instant its dates are judged at. A compact JWS, as RFC 7519 §3
+/// makes every signed JWT, and its payload read as a claims set.
 #[derive(Debug)]
 pub struct Verifying<'t> {
     compact: UnverifiedCompact<'t>,
@@ -52,6 +52,9 @@ pub struct Verifying<'t> {
     claims: Claims<Unverified>,
 
     expected: Claims<Expected>,
+
+    /// Not a claim: what `exp` and `nbf` are judged at, or the clock of the system without it.
+    at: Option<NumericDate>,
 }
 
 impl Jwt {
@@ -97,6 +100,7 @@ impl Jwt {
             compact,
             claims,
             expected: Claims::<Expected>::new(),
+            at: None,
         }))
     }
 }
@@ -152,7 +156,7 @@ impl<'t> ClaimsBuilder<Verifying<'t>> {
     /// The instant it must be valid at, `exp` and `nbf` (RFC 7519 §4.1.4, §4.1.5), instead of the
     /// clock of the system.
     pub fn at(mut self, now: NumericDate) -> Self {
-        self.target_mut().expected.at(now);
+        self.target_mut().at = Some(now);
 
         self
     }
@@ -264,6 +268,7 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
             compact,
             claims,
             expected,
+            at,
         } = self.into_target();
 
         compact.header().check_crit()?;
@@ -271,6 +276,8 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
         compact.header().check_alg::<V>()?;
 
         claims.check(&expected)?;
+
+        claims.check_dates(at)?;
 
         // crit and alg again inside, so the verify of the JWS stays the only way to its signature.
         let header = compact.verify(key)?.into_header();
