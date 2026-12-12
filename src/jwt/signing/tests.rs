@@ -1,5 +1,7 @@
 use serde_json::json;
 
+use std::time::Duration;
+
 use crate::jwt::Jwt;
 
 use crate::key::Key;
@@ -22,12 +24,21 @@ use crate::jwt::NumericDate;
 
 use crate::jwt::ExtraClaimErrors;
 
+use crate::jwt::JwtSigningErrors;
+
+use crate::jwt::NumericDateErrors;
+
 fn key() -> Key<Secret<Hs256>> {
     Key::from_bytes(&[0x2a; 32]).unwrap()
 }
 
 fn date(secs: u64) -> NumericDate {
     NumericDate::new(secs).unwrap()
+}
+
+/// The `exp` the token was signed with, read back.
+fn exp_of(token: &str) -> Option<NumericDate> {
+    Jwt::verifier(token).unwrap().claims().exp()
 }
 
 /// What the signer writes is what the verifier reads: each registered claim with its type, and an
@@ -98,6 +109,85 @@ fn without_an_iat_the_clock_at_signing_gives_it() {
     let iat = Jwt::verifier(&token).unwrap().claims().iat().unwrap();
 
     assert!(before <= iat && iat <= after);
+}
+
+/// The `exp` of `expires_in` counts from the `iat`, the one given or the clock of the system read
+/// once, so it is exactly that long after it.
+#[test]
+fn expires_in_counts_from_the_iat() {
+    let hour = Duration::from_secs(3_600);
+
+    let given = Jwt::signer()
+        .claims()
+        .issued_at(date(1_700_000_000))
+        .expires_in(hour)
+        .unwrap()
+        .sign(&key())
+        .unwrap();
+
+    assert_eq!(exp_of(&given), Some(date(1_700_003_600)));
+
+    let now = Jwt::signer()
+        .claims()
+        .expires_in(hour)
+        .unwrap()
+        .sign(&key())
+        .unwrap();
+
+    let claims = Jwt::verifier(&now).unwrap().claims();
+
+    assert_eq!(
+        claims.exp().map(NumericDate::as_secs),
+        claims.iat().map(|iat| iat.as_secs() + 3_600)
+    );
+}
+
+/// `expiration_time` and `expires_in` both set `exp`: the last one set is the one signed.
+#[test]
+fn the_last_of_expiration_time_and_expires_in_sets_exp() {
+    let absolute_last = Jwt::signer()
+        .claims()
+        .issued_at(date(1_700_000_000))
+        .expires_in(Duration::from_secs(60))
+        .unwrap()
+        .expiration_time(date(1_900_000_000))
+        .sign(&key())
+        .unwrap();
+
+    assert_eq!(exp_of(&absolute_last), Some(date(1_900_000_000)));
+
+    let relative_last = Jwt::signer()
+        .claims()
+        .issued_at(date(1_700_000_000))
+        .expiration_time(date(1_900_000_000))
+        .expires_in(Duration::from_secs(60))
+        .unwrap()
+        .sign(&key())
+        .unwrap();
+
+    assert_eq!(exp_of(&relative_last), Some(date(1_700_000_060)));
+}
+
+/// An `exp` past 9999 is refused as `expires_in` counts it, one past what a `u64` holds too: never
+/// wrapped around to a date that already came.
+#[test]
+fn an_exp_past_9999_is_refused() {
+    let refusal = |lifetime: Duration| {
+        Jwt::signer()
+            .claims()
+            .issued_at(date(253_402_300_798))
+            .expires_in(lifetime)
+            .err()
+    };
+
+    assert_eq!(refusal(Duration::from_secs(1)), None);
+
+    for lifetime in [Duration::from_secs(2), Duration::from_secs(u64::MAX)] {
+        assert_eq!(
+            refusal(lifetime),
+            Some(JwtSigningErrors::Exp(NumericDateErrors::OutOfRange))
+        );
+    }
 }
 
 /// Each extra claim is checked against those set before it, whichever setter set each.

@@ -38,6 +38,10 @@ pub use dates::LeewayErrors;
 
 pub(crate) use dates::Leeway;
 
+pub use dates::LifetimeErrors;
+
+pub(crate) use dates::Lifetime;
+
 pub use extra::ExtraClaimErrors;
 
 pub use dates::NumericDateErrors;

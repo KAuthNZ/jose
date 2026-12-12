@@ -1,5 +1,7 @@
 use super::Leeway;
 
+use super::Lifetime;
+
 use serde_json::json;
 
 use super::NumericDate;
@@ -7,6 +9,8 @@ use super::NumericDate;
 use std::time::Duration;
 
 use super::LeewayErrors;
+
+use super::LifetimeErrors;
 
 use super::NumericDateErrors;
 
@@ -77,5 +81,17 @@ fn a_leeway_is_whole_seconds_up_to_five_minutes() {
     assert_eq!(
         Leeway::new(Duration::from_millis(1_500)),
         Err(LeewayErrors::NotWholeSeconds)
+    );
+}
+
+/// Whole seconds, as a NumericDate is, and never zero, which would make its `exp` its `iat`: a
+/// token never valid (RFC 7519 §4.1.4).
+#[test]
+fn a_lifetime_is_whole_seconds_and_never_zero() {
+    assert_eq!(Lifetime::new(Duration::ZERO), Err(LifetimeErrors::Zero));
+
+    assert_eq!(
+        Lifetime::new(Duration::from_millis(1_500)),
+        Err(LifetimeErrors::NotWholeSeconds)
     );
 }

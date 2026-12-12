@@ -49,6 +49,10 @@ pub use claims_set::Unsigned;
 
 pub(crate) use claims::Leeway;
 
+pub use claims::LifetimeErrors;
+
+pub(crate) use claims::Lifetime;
+
 pub use jwt_builder::JwtBuilder;
 
 pub use verification::Verifying;

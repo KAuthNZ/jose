@@ -1,5 +1,7 @@
 use std::borrow::Cow;
 
+use std::time::Duration;
+
 use serde_json::Value;
 
 use crate::jwt::Jwt;
@@ -15,6 +17,8 @@ use crate::jwt::Claims;
 use crate::jwt::Issuer;
 
 use crate::jwt::Subject;
+
+use crate::jwt::Lifetime;
 
 use crate::jwt::Audience;
 
@@ -120,11 +124,31 @@ impl ClaimsBuilder<Signing> {
         self
     }
 
-    /// `exp` (RFC 7519 §4.1.4): valid only before it.
+    /// `exp` (RFC 7519 §4.1.4): valid only before it. The last of this and
+    /// [`expires_in`](Self::expires_in) sets it.
     pub fn expiration_time(mut self, exp: NumericDate) -> Self {
         self.target_mut().claims.expiration_time(exp);
 
         self
+    }
+
+    /// `exp` as how long the token is valid: `lifetime` after its `iat` (RFC 7519 §4.1.4, §4.1.6),
+    /// the one set before this or else the clock of the system, read here once and kept as its
+    /// `iat`. An `iat` set after this does not move the `exp`. The last of this and
+    /// [`expiration_time`](Self::expiration_time) sets it.
+    ///
+    /// Whole seconds, as a NumericDate is, and never zero, a token never valid: a fraction or zero
+    /// is refused, never truncated, and an `exp` after 9999 too.
+    pub fn expires_in(mut self, lifetime: Duration) -> Result<Self, JwtSigningErrors> {
+        let lifetime = Lifetime::new(lifetime)?;
+
+        let claims = &mut self.target_mut().claims;
+
+        let iat = Self::issued_at_or_now(claims)?;
+
+        claims.expiration_time(lifetime.after(iat).map_err(JwtSigningErrors::Exp)?);
+
+        Ok(self)
     }
 
     /// `nbf` (RFC 7519 §4.1.5): valid from it on.
@@ -134,7 +158,8 @@ impl ClaimsBuilder<Signing> {
         self
     }
 
-    /// `iat` (RFC 7519 §4.1.6). Without it, the clock of the system when it is signed.
+    /// `iat` (RFC 7519 §4.1.6). Without it, the clock of the system, read once when it is signed or
+    /// by [`expires_in`](Self::expires_in).
     pub fn issued_at(mut self, iat: NumericDate) -> Self {
         self.target_mut().claims.issued_at(iat);
 
@@ -177,10 +202,13 @@ impl ClaimsBuilder<Signing> {
     }
 
     /// The claims set as the payload of a compact JWS, the key signing it with its own `alg`
-    /// (RFC 7519 §7.1). Its `iat` is the one given, or else the clock of the system read here, once
+    /// (RFC 7519 §7.1). Its `iat` is the one it has, given or kept by
+    /// [`expires_in`](Self::expires_in), or else the clock of the system read here, once
     /// (RFC 7519 §4.1.6).
     ///
     /// ```
+    /// use std::time::Duration;
+    ///
     /// use kauthnz_jose::key::Key;
     ///
     /// use kauthnz_jose::jwt::Jwt;
@@ -201,6 +229,7 @@ impl ClaimsBuilder<Signing> {
     ///     .claims()
     ///     .issuer(Issuer::new("https://as.example")?)
     ///     .audience(Audience::single("https://rs.example")?)
+    ///     .expires_in(Duration::from_secs(3600))?
     ///     .extra("scope", "read write")?
     ///     .sign(&key)?;
     ///
@@ -213,8 +242,10 @@ impl ClaimsBuilder<Signing> {
     ///
     /// assert_eq!(jwt.claims().extra()["scope"], "read write");
     ///
-    /// // No `iat` was given: the clock of the system, when it was signed.
-    /// assert!(jwt.claims().iat().is_some());
+    /// // No `iat` was given: the clock of the system, read once, and `exp` an hour after it.
+    /// let iat = jwt.claims().iat().map(|iat| iat.as_secs());
+    ///
+    /// assert_eq!(jwt.claims().exp().map(|exp| exp.as_secs()), iat.map(|iat| iat + 3600));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn sign<S>(self, key: &S) -> Result<CompactJws, JwtSigningErrors>
@@ -237,13 +268,25 @@ impl ClaimsBuilder<Signing> {
         Ok(CompactSigning::new(header, Self::payload(claims)?).sign_embedding_jwk(key)?)
     }
 
-    /// The claims set as it is signed, its `iat` the one given or the clock of the system.
+    /// The claims set as it is signed, its `iat` the one it has or the clock of the system.
     fn payload(mut claims: Claims<Unsigned>) -> Result<Vec<u8>, JwtSigningErrors> {
-        if claims.iat().is_none() {
-            claims.issued_at(NumericDate::now().map_err(JwtSigningErrors::Clock)?);
-        }
+        Self::issued_at_or_now(&mut claims)?;
 
         Ok(claims.into_json().into_bytes())
+    }
+
+    /// Its `iat`: the one it has, or the clock of the system read now and kept as it, so the clock
+    /// is read once for a token.
+    fn issued_at_or_now(claims: &mut Claims<Unsigned>) -> Result<NumericDate, JwtSigningErrors> {
+        let iat = match claims.iat() {
+            Some(iat) => iat,
+
+            None => NumericDate::now().map_err(JwtSigningErrors::Clock)?,
+        };
+
+        claims.issued_at(iat);
+
+        Ok(iat)
     }
 }
 
