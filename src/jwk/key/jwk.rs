@@ -6,6 +6,9 @@ use crate::jwk::members::KeyOps;
 
 use crate::key::material::Duplicate;
 
+#[cfg(feature = "x509")]
+use crate::jwk::CertificateChain;
+
 use super::jwk_holds::JwkHolds;
 
 /// One JWK in a mode. `Jwk<Public>`, `Jwk<Private>` and `Jwk<Secret>` are read and judged, and
@@ -30,10 +33,15 @@ where
 {
     pub(in crate::jwk) kid: Option<Kid>,
 
+    pub(in crate::jwk) held: M::Held,
+
     /// What it was declared to do, kept: its type says `alg` and `use`, not this.
     pub(in crate::jwk) key_ops: Option<KeyOps>,
 
-    pub(in crate::jwk) held: M::Held,
+    /// Only with `x509`, and only ever on a public key: its `x5c`, the first certificate proven to
+    /// carry it.
+    #[cfg(feature = "x509")]
+    pub(in crate::jwk) certificates: Option<CertificateChain>,
 }
 
 impl<M> Jwk<M>
@@ -53,9 +61,13 @@ where
 {
     fn clone(&self) -> Self {
         Self {
+            kid: self.kid.clone(),
+
             held: self.held.clone(),
 
-            kid: self.kid.clone(),
+            #[cfg(feature = "x509")]
+            certificates: self.certificates.clone(),
+
             key_ops: self.key_ops.clone(),
         }
     }
@@ -96,9 +108,13 @@ where
     /// ```
     pub fn duplicate(&self) -> Self {
         Self {
+            kid: self.kid.clone(),
+
+            #[cfg(feature = "x509")]
+            certificates: self.certificates.clone(),
+
             held: self.held.duplicate(),
 
-            kid: self.kid.clone(),
             key_ops: self.key_ops.clone(),
         }
     }
@@ -111,11 +127,14 @@ where
     M::Held: fmt::Debug,
 {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Jwk")
-            .field("kid", &self.kid)
-            .field("key_ops", &self.key_ops)
-            .field("held", &self.held)
-            .finish()
+        let mut jwk = f.debug_struct("Jwk");
+
+        jwk.field("kid", &self.kid).field("key_ops", &self.key_ops);
+
+        #[cfg(feature = "x509")]
+        jwk.field("certificates", &self.certificates);
+
+        jwk.field("held", &self.held).finish()
     }
 }
 
@@ -125,7 +144,13 @@ where
     M::Held: PartialEq,
 {
     fn eq(&self, other: &Self) -> bool {
-        self.kid == other.kid && self.key_ops == other.key_ops && self.held == other.held
+        let same =
+            self.kid == other.kid && self.key_ops == other.key_ops && self.held == other.held;
+
+        #[cfg(feature = "x509")]
+        let same = same && self.certificates == other.certificates;
+
+        same
     }
 }
 

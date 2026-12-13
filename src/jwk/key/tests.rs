@@ -222,6 +222,7 @@ fn a_private_key_read_as_public_is_refused_not_trimmed() {
     );
 }
 
+#[cfg(not(feature = "x509"))]
 #[test]
 fn certificate_members_are_dropped_unread() {
     let jwk = public(json!({

@@ -8,6 +8,11 @@ edition = "2024"
 # has never been audited.
 ml-dsa = ["dep:ml-dsa"]
 
+# The `x5c` of a public JWK (RFC 7517 §4.7): its certificates read, and the key of the first one
+# proven to be the key of the JWK, as the self-signed mutual-TLS client authentication of
+# RFC 8705 §2.2 registers them. No chain is validated against any authority.
+x509 = ["dep:x509-cert"]
+
 # Without `derive`: each type writes and reads itself through its own name, so the text lives
 # in one place.
 [dependencies.serde]
@@ -112,6 +117,13 @@ version = "0.1.2"
 optional = true
 default-features = false
 features = ["alloc", "zeroize", "rand_core"]
+
+# X.509 certificates, only with the feature of the same name, each parsed as strict DER. Without
+# its defaults: neither `pem` nor `std`, and never `builder`, the only one that brings SHA-1 in.
+[dependencies.x509-cert]
+version = "0.3.1"
+optional = true
+default-features = false
 
 # Only for the tests and the doc examples: claims read as a type of yours, derived as an
 # application derives it. The library itself never derives.

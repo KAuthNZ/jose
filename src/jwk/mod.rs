@@ -24,6 +24,9 @@ mod key_types;
 
 mod constants;
 
+#[cfg(feature = "x509")]
+mod x509;
+
 pub use key::Jwk;
 
 pub use key::JwkErrors;
@@ -97,6 +100,12 @@ pub use key_types::AkpErrors;
 
 #[cfg(feature = "ml-dsa")]
 pub use crate::key::material::MlDsaErrors;
+
+#[cfg(feature = "x509")]
+pub use x509::CertificateChain;
+
+#[cfg(feature = "x509")]
+pub use x509::CertificateErrors;
 
 pub use decoding::JwkDecodingErrors;
 

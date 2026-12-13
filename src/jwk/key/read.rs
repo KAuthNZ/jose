@@ -26,6 +26,12 @@ use super::common_members::CommonMembers;
 
 use super::unbound_material::UnboundMaterial;
 
+#[cfg(feature = "x509")]
+use crate::jwk::CertificateChain;
+
+#[cfg(feature = "x509")]
+use crate::jwk::CertificateErrors;
+
 impl Jwk<Public> {
     /// A JWK with its public members only: one with a secret member is refused, not trimmed.
     pub fn read_public(source: &[u8]) -> Result<Self, JwkErrors> {
@@ -44,19 +50,36 @@ impl Jwk<Public> {
     }
 
     fn from_common(common: CommonMembers) -> Result<Self, JwkErrors> {
-        let public_material = AnyPublicKey::classify(&common.kty, common.material)?;
+        #[cfg(feature = "x509")]
+        let (x5c, material) = common.material.take_x5c();
+
+        #[cfg(not(feature = "x509"))]
+        let material = common.material;
+
+        let public_material = AnyPublicKey::classify(&common.kty, material)?;
 
         let candidates = Candidates::of_public(&public_material, &common.metadata)?;
 
+        let held = UnboundMaterial {
+            candidates,
+
+            alg: common.metadata.alg(),
+            material: public_material,
+        };
+
+        #[cfg(feature = "x509")]
+        let certificates = x5c
+            .as_deref()
+            .map(|x5c| CertificateChain::read(x5c, &held))
+            .transpose()?;
+
         Ok(Self {
+            held,
+            #[cfg(feature = "x509")]
+            certificates,
+
             kid: common.kid,
             key_ops: common.metadata.key_ops().cloned(),
-            held: UnboundMaterial {
-                alg: common.metadata.alg(),
-
-                material: public_material,
-                candidates,
-            },
         })
     }
 }
@@ -79,6 +102,8 @@ impl Jwk<Private> {
                 material: private_material,
                 candidates,
             },
+            #[cfg(feature = "x509")]
+            certificates: None,
         })
     }
 }
@@ -87,6 +112,11 @@ impl Jwk<Secret> {
     /// A symmetric JWK: `oct`.
     pub fn read_secret(source: &[u8]) -> Result<Self, JwkErrors> {
         let common = CommonMembers::read(source)?;
+
+        #[cfg(feature = "x509")]
+        if common.material.has_x5c() {
+            return Err(CertificateErrors::SecretKey.into());
+        }
 
         let secret_material = AnySecretKey::classify(&common.kty, common.material)?;
 
@@ -102,6 +132,8 @@ impl Jwk<Secret> {
 
             kid: common.kid,
             key_ops: common.metadata.key_ops().cloned(),
+            #[cfg(feature = "x509")]
+            certificates: None,
         })
     }
 }

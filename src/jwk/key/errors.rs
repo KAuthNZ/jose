@@ -12,6 +12,9 @@ use crate::jwk::decoding::JwkDecodingErrors;
 
 use crate::jwk::key_types::ClassificationErrors;
 
+#[cfg(feature = "x509")]
+use crate::jwk::CertificateErrors;
+
 /// Why one JWK was not read, by the stage that refused it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JwkErrors {
@@ -26,6 +29,9 @@ pub enum JwkErrors {
     Classification(ClassificationErrors),
 
     Fit(FitErrors),
+
+    #[cfg(feature = "x509")]
+    Certificate(CertificateErrors),
 }
 
 impl From<JwkDecodingErrors> for JwkErrors {
@@ -64,6 +70,13 @@ impl From<FitErrors> for JwkErrors {
     }
 }
 
+#[cfg(feature = "x509")]
+impl From<CertificateErrors> for JwkErrors {
+    fn from(error: CertificateErrors) -> Self {
+        Self::Certificate(error)
+    }
+}
+
 impl fmt::Display for JwkErrors {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -78,6 +91,9 @@ impl fmt::Display for JwkErrors {
             Self::Classification(error) => error.fmt(f),
 
             Self::Fit(error) => error.fmt(f),
+
+            #[cfg(feature = "x509")]
+            Self::Certificate(error) => error.fmt(f),
         }
     }
 }

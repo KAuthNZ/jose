@@ -66,6 +66,8 @@ where
                 .as_ref()
                 .zip(KeyAlg::from(Algorithm::Signing(A::ALG)).public_operations())
                 .map(|(ops, public)| ops.public_side(public)),
+            #[cfg(feature = "x509")]
+            certificates: self.certificates.clone(),
         }
     }
 }

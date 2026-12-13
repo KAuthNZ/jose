@@ -58,6 +58,8 @@ where
 
             kid: Some(kid),
             key_ops: self.key_ops,
+            #[cfg(feature = "x509")]
+            certificates: self.certificates,
         })
     }
 }

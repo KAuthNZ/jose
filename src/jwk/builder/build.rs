@@ -91,6 +91,8 @@ where
         Ok(Jwk {
             kid,
             key_ops: metadata.key_ops().cloned(),
+            #[cfg(feature = "x509")]
+            certificates: None,
 
             held: self.key,
         })

@@ -103,6 +103,8 @@ impl Jwk<Public> {
 
             kid: self.kid,
             key_ops: self.key_ops,
+            #[cfg(feature = "x509")]
+            certificates: self.certificates,
         })
     }
 
