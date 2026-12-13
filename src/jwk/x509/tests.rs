@@ -8,6 +8,26 @@ use serde_json::json;
 
 use serde_json::Value;
 
+use x509_cert::der::Any;
+
+use x509_cert::der::asn1::BitString;
+
+use x509_cert::der::oid::ObjectIdentifier;
+
+use x509_cert::spki::AlgorithmIdentifierOwned;
+
+use x509_cert::spki::SubjectPublicKeyInfoOwned;
+
+use x509_cert::der::oid::db::rfc8410::ID_ED_25519;
+
+use x509_cert::der::oid::db::rfc5912::SECP_224_R_1;
+
+use x509_cert::der::oid::db::rfc5912::SECP_256_R_1;
+
+use x509_cert::der::oid::db::rfc5912::RSA_ENCRYPTION;
+
+use x509_cert::der::oid::db::rfc5912::ID_EC_PUBLIC_KEY;
+
 use crate::jwk::Jwk;
 
 use crate::key::Public;
@@ -26,6 +46,16 @@ use super::CertificateChain;
 const APPENDIX_B: &str = include_str!("../../../testdata/x509/rfc7517_appendix_b.json");
 
 const RSA_RFC_KEYS: &str = include_str!("../../../testdata/rsa/rfc_private_keys.json");
+
+/// Certificates of keys of RFCs, self-signed with OpenSSL as the `README.md` beside them says.
+const SELF_SIGNED: &str = include_str!("../../../testdata/x509/self_signed.json");
+
+/// RFC 8410 §10.2: a certificate of an X25519 key.
+const RFC_8410_X25519: &str = include_str!("../../../testdata/x509/rfc8410_x25519.json");
+
+/// RFC 9881 C.3, each certificate with the key of C.2 as an AKP JWK.
+#[cfg(feature = "ml-dsa")]
+const RFC_9881_ML_DSA: &str = include_str!("../../../testdata/x509/rfc9881_ml_dsa.json");
 
 fn appendix_b() -> Map<String, Value> {
     serde_json::from_str(APPENDIX_B).unwrap()
@@ -71,6 +101,35 @@ fn another_rsa_key(members: &[&str]) -> Map<String, Value> {
     jwk
 }
 
+/// The JWK of the entry of `file` whose source is `source`.
+fn vector(file: &str, source: &str) -> Map<String, Value> {
+    let entries: Vec<Map<String, Value>> = serde_json::from_str(file).unwrap();
+
+    entries
+        .into_iter()
+        .find(|entry| entry.get("source").and_then(Value::as_str) == Some(source))
+        .and_then(|entry| entry.get("jwk").and_then(Value::as_object).cloned())
+        .unwrap()
+}
+
+/// The first certificate of a JWK, as its DER.
+fn first_der(jwk: &Map<String, Value>) -> Vec<u8> {
+    jwk.get("x5c")
+        .and_then(Value::as_array)
+        .and_then(|x5c| x5c.first())
+        .and_then(Value::as_str)
+        .map(|text| Base64::decode_vec(text).unwrap())
+        .unwrap()
+}
+
+/// A key as a certificate carries it, every bit of it used.
+fn spki(oid: ObjectIdentifier, parameters: Option<Any>, key: &[u8]) -> SubjectPublicKeyInfoOwned {
+    SubjectPublicKeyInfoOwned {
+        algorithm: AlgorithmIdentifierOwned { oid, parameters },
+        subject_public_key: BitString::new(0, key).unwrap(),
+    }
+}
+
 fn read(jwk: &Map<String, Value>) -> Result<Jwk<Public>, JwkErrors> {
     Jwk::read_public(Value::Object(jwk.clone()).to_string().as_bytes())
 }
@@ -98,6 +157,48 @@ fn the_certificate_of_rfc_7517_appendix_b_carries_its_key() {
             .map(CertificateChain::first),
         Some(certificate().as_slice())
     );
+}
+
+/// RFC 7517 §4.7 for each family but RSA: EC on each curve, `x` and `y` the size of its field
+/// (the `x` of RFC 7520 §3.2 starts with a zero byte), and Ed25519.
+#[test]
+fn the_certificates_of_ec_and_okp_keys_carry_them() {
+    for source in [
+        "RFC 7515 A.3.1, P-256, its certificate",
+        "RFC 7520 5.4.1, P-384, its certificate",
+        "RFC 7520 3.2, P-521, its certificate",
+        "RFC 8032 7.1 TEST 1, its certificate",
+    ] {
+        let jwk = vector(SELF_SIGNED, source);
+
+        assert_eq!(
+            read(&jwk)
+                .unwrap()
+                .certificates()
+                .map(|certificates| certificates.first().to_vec()),
+            Some(first_der(&jwk)),
+            "{source}"
+        );
+    }
+}
+
+/// RFC 9881 C.3: each certificate carries the key of C.2, and its OID the `alg` the AKP JWK
+/// declares, which is part of the key (RFC 9964 §6).
+#[cfg(feature = "ml-dsa")]
+#[test]
+fn the_certificates_of_rfc_9881_carry_their_ml_dsa_keys() {
+    for alg in ["ML-DSA-44", "ML-DSA-65", "ML-DSA-87"] {
+        let jwk = vector(RFC_9881_ML_DSA, &format!("RFC 9881 C.2 and C.3, {alg}"));
+
+        assert_eq!(
+            read(&jwk)
+                .unwrap()
+                .certificates()
+                .map(|certificates| certificates.first().to_vec()),
+            Some(first_der(&jwk)),
+            "{alg}"
+        );
+    }
 }
 
 /// RFC 7517 §4.7: the key in the first certificate MUST match the public key of the JWK.
@@ -149,6 +250,82 @@ fn each_certificate_is_one_certificate_in_strict_der() {
         assert_eq!(
             refused(&with_x5c(x5c)),
             JwkErrors::Certificate(CertificateErrors::NotACertificate { index })
+        );
+    }
+}
+
+/// What no JWK here is compared with: an RSASSA-PSS key, though the very key of the RSA JWK; an
+/// X25519 key (RFC 8410 §10.2); an EC point compressed (RFC 5480 §2.2), though the point of the
+/// JWK; and a curve no EC JWK here is read on.
+#[test]
+fn a_key_no_jwk_here_is_compared_with_is_unsupported() {
+    let x25519: Map<String, Value> = serde_json::from_str(RFC_8410_X25519).unwrap();
+
+    for jwk in [
+        vector(SELF_SIGNED, "RFC 7515 A.2, its certificate as an RSASSA-PSS key"),
+        vector(
+            SELF_SIGNED,
+            "RFC 7515 A.3.1, P-256, its certificate with the point compressed",
+        ),
+        with_x5c(x25519.get("x5c").unwrap().clone()),
+    ] {
+        assert_eq!(
+            refused(&jwk),
+            JwkErrors::Certificate(CertificateErrors::UnsupportedKey)
+        );
+    }
+
+    let p224 = spki(
+        ID_EC_PUBLIC_KEY,
+        Some(Any::encode_from(&SECP_224_R_1).unwrap()),
+        &[[0x04].as_slice(), &[1; 56]].concat(),
+    );
+
+    assert_eq!(
+        CertificateChain::key_members(&p224),
+        Err(CertificateErrors::UnsupportedKey)
+    );
+}
+
+/// A key unlike what its algorithm says is malformed: rsaEncryption with NULL parameters (RFC 3279
+/// §2.3.1) and nothing after its `RSAPublicKey`; id-ecPublicKey with a named curve (RFC 5480
+/// §2.1.1), its point led by `04`, `02` or `03` (§2.2) and of the size of its field; Ed25519 with
+/// no parameters (RFC 8410 §3) and its 32 bytes; and any key in whole bytes.
+#[test]
+fn a_key_unlike_what_its_algorithm_says_is_malformed() {
+    // SEQUENCE { INTEGER 5, INTEGER 3 }
+    let rsa = [0x30, 0x06, 0x02, 0x01, 0x05, 0x02, 0x01, 0x03];
+
+    let p256 = || Some(Any::encode_from(&SECP_256_R_1).unwrap());
+
+    let point = |first: u8, len: usize| [[first].as_slice(), &vec![1; len]].concat();
+
+    for (case, spki) in [
+        ("rsaEncryption without NULL", spki(RSA_ENCRYPTION, None, &rsa)),
+        (
+            "a byte after the RSAPublicKey",
+            spki(RSA_ENCRYPTION, Some(Any::null()), &[&rsa[..], &[0]].concat()),
+        ),
+        (
+            "no named curve",
+            spki(ID_EC_PUBLIC_KEY, Some(Any::null()), &point(0x04, 64)),
+        ),
+        ("a point led by 05", spki(ID_EC_PUBLIC_KEY, p256(), &point(0x05, 64))),
+        ("a point a byte short", spki(ID_EC_PUBLIC_KEY, p256(), &point(0x04, 63))),
+        ("Ed25519 with NULL", spki(ID_ED_25519, Some(Any::null()), &[2; 32])),
+        ("Ed25519 of 31 bytes", spki(ID_ED_25519, None, &[2; 31])),
+        (
+            "a bit unused",
+            SubjectPublicKeyInfoOwned {
+                subject_public_key: BitString::new(1, [2; 32]).unwrap(),
+                ..spki(ID_ED_25519, None, &[2; 32])
+            },
+        ),
+    ] {
+        assert_eq!(
+            CertificateChain::key_members(&spki),
+            Err(CertificateErrors::MalformedKey),
+            "{case}"
         );
     }
 }

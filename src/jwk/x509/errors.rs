@@ -13,11 +13,13 @@ pub enum CertificateErrors {
     /// Not one X.509 certificate in strict DER, with nothing after it.
     NotACertificate { index: usize },
 
-    /// The first certificate carries a key of an algorithm no JWK here is compared with:
-    /// RSASSA-PSS among them, whose certificates a JWK of `kty` RSA does not say.
+    /// The first certificate carries a key no JWK here is compared with: of an algorithm or a
+    /// curve no JWK here is read as, RSASSA-PSS among them, whose certificates a JWK of `kty` RSA
+    /// does not say; or an EC point compressed, which RFC 5480 §2.2 lets it carry and nothing
+    /// here decompresses.
     UnsupportedKey,
 
-    /// The key of the first certificate does not decode as its algorithm says it is.
+    /// The key of the first certificate, or its parameters, are not what its algorithm says.
     MalformedKey,
 
     /// The key of the first certificate is not the key of the JWK (RFC 7517 §4.7).
@@ -42,7 +44,7 @@ impl fmt::Display for CertificateErrors {
             }
 
             Self::UnsupportedKey => {
-                f.write_str("the first `x5c` certificate has a key of no algorithm compared")
+                f.write_str("the first `x5c` certificate has a key that is not compared")
             }
 
             Self::MalformedKey => {
