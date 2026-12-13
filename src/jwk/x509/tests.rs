@@ -262,7 +262,10 @@ fn a_key_no_jwk_here_is_compared_with_is_unsupported() {
     let x25519: Map<String, Value> = serde_json::from_str(RFC_8410_X25519).unwrap();
 
     for jwk in [
-        vector(SELF_SIGNED, "RFC 7515 A.2, its certificate as an RSASSA-PSS key"),
+        vector(
+            SELF_SIGNED,
+            "RFC 7515 A.2, its certificate as an RSASSA-PSS key",
+        ),
         vector(
             SELF_SIGNED,
             "RFC 7515 A.3.1, P-256, its certificate with the point compressed",
@@ -301,18 +304,34 @@ fn a_key_unlike_what_its_algorithm_says_is_malformed() {
     let point = |first: u8, len: usize| [[first].as_slice(), &vec![1; len]].concat();
 
     for (case, spki) in [
-        ("rsaEncryption without NULL", spki(RSA_ENCRYPTION, None, &rsa)),
+        (
+            "rsaEncryption without NULL",
+            spki(RSA_ENCRYPTION, None, &rsa),
+        ),
         (
             "a byte after the RSAPublicKey",
-            spki(RSA_ENCRYPTION, Some(Any::null()), &[&rsa[..], &[0]].concat()),
+            spki(
+                RSA_ENCRYPTION,
+                Some(Any::null()),
+                &[&rsa[..], &[0]].concat(),
+            ),
         ),
         (
             "no named curve",
             spki(ID_EC_PUBLIC_KEY, Some(Any::null()), &point(0x04, 64)),
         ),
-        ("a point led by 05", spki(ID_EC_PUBLIC_KEY, p256(), &point(0x05, 64))),
-        ("a point a byte short", spki(ID_EC_PUBLIC_KEY, p256(), &point(0x04, 63))),
-        ("Ed25519 with NULL", spki(ID_ED_25519, Some(Any::null()), &[2; 32])),
+        (
+            "a point led by 05",
+            spki(ID_EC_PUBLIC_KEY, p256(), &point(0x05, 64)),
+        ),
+        (
+            "a point a byte short",
+            spki(ID_EC_PUBLIC_KEY, p256(), &point(0x04, 63)),
+        ),
+        (
+            "Ed25519 with NULL",
+            spki(ID_ED_25519, Some(Any::null()), &[2; 32]),
+        ),
         ("Ed25519 of 31 bytes", spki(ID_ED_25519, None, &[2; 31])),
         (
             "a bit unused",
