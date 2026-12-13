@@ -53,6 +53,9 @@ enum Keys {
 
     /// A secret alone, as whoever shares it holds it.
     Secret(Jwk<Secret>),
+
+    /// A set of secrets (RFC 7517 Appendix A.3), as from a configuration.
+    Secrets(JwkSet<Secret>),
 }
 
 /// Why the keys of a group are refused when read.
@@ -65,19 +68,17 @@ enum Refused {
     Key(JwkErrors),
 }
 
-/// Why the keys of the test `id` are refused, when they are. All but 2 are `invalid` for
-/// Wycheproof; 2 is a set of two secrets, valid there, and this crate reads no set of secrets: a
-/// JWK Set is the published one, of public keys only (OpenID Connect Discovery §3).
+/// Invalid for Wycheproof, opened here: tcId 4 repeats a `kid` on a second secret whose `k` is not
+/// canonical base64url, its last character with pad bits that are not zero (RFC 4648 §3.5). It is
+/// left out as no key of the set, and the one key left, with that `kid`, signed the token.
+const OPENED: [usize; 1] = [4];
+
+/// Why the keys of the test `id` are refused, when they are: all of them `invalid` for
+/// Wycheproof.
 fn refused(id: usize) -> Option<Refused> {
     let key = match id {
-        // Sets with a secret: two of HMAC, one of them with the same `kid` twice, or an HMAC and
-        // a private EC key together.
-        1..=4 => {
-            return Some(Refused::Set(JwkSetErrors::SecretMember {
-                index: 0,
-                name: "k",
-            }));
-        }
+        // A set of secrets with an EC public key in it.
+        1 => return Some(Refused::Set(JwkSetErrors::NotASecret { index: 1 })),
 
         // RSA1_5 and A256GCM, which this crate does not implement, and ES521 and ES224, which no
         // registry has.
@@ -128,7 +129,7 @@ fn published(set: &Value) -> Result<Keys, Refused> {
 }
 
 /// The keys of `group`: its public set when it has one, its secret when it has one alone, and
-/// otherwise its set of secrets, read as a published set.
+/// otherwise its set of secrets.
 fn read(group: &Value) -> Result<Result<Keys, Refused>, Box<dyn Error>> {
     if let Some(public) = group.get("public") {
         return Ok(published(public));
@@ -146,8 +147,19 @@ fn read(group: &Value) -> Result<Result<Keys, Refused>, Box<dyn Error>> {
             .map(Keys::Secret)
             .map_err(Refused::Key),
 
-        _ => published(private),
+        _ => secrets(private),
     })
+}
+
+/// `set` read as a set of secrets, its key left out refused as the key.
+fn secrets(set: &Value) -> Result<Keys, Refused> {
+    match JwkSet::read_secret(set.to_string().as_bytes()) {
+        Ok(set) => Ok(Keys::Secrets(set)),
+
+        Err(JwkSetErrors::NoUsableKey(discarded)) => Err(Refused::Key(discarded.error())),
+
+        Err(error) => Err(Refused::Set(error)),
+    }
 }
 
 fn verified<V>(headers: HeaderBuilder<UnverifiedCompact<'_>>, key: &V) -> Result<(), Box<dyn Error>>
@@ -196,19 +208,30 @@ fn opened(keys: Keys, token: &str) -> Result<(), Box<dyn Error>> {
             AnyBoundPublic::MlDsa87(jwk) => verified(headers, jwk.key()),
         },
 
-        Keys::Secret(jwk) => match jwk.bind_declared()? {
-            AnyBoundSecret::Hs256(jwk) => verified(headers, jwk.key()),
+        Keys::Secret(jwk) => secret(jwk, headers),
 
-            AnyBoundSecret::Hs384(jwk) => verified(headers, jwk.key()),
+        Keys::Secrets(set) => secret(set.get(headers.kid())?, headers),
+    }
+}
 
-            AnyBoundSecret::Hs512(jwk) => verified(headers, jwk.key()),
-        },
+/// The secret bound to the `alg` it declares, then the JWS verified.
+fn secret(
+    jwk: Jwk<Secret>,
+    headers: HeaderBuilder<UnverifiedCompact<'_>>,
+) -> Result<(), Box<dyn Error>> {
+    match jwk.bind_declared()? {
+        AnyBoundSecret::Hs256(jwk) => verified(headers, jwk.key()),
+
+        AnyBoundSecret::Hs384(jwk) => verified(headers, jwk.key()),
+
+        AnyBoundSecret::Hs512(jwk) => verified(headers, jwk.key()),
     }
 }
 
 /// Keys that no verifier should take, each refused when read with its reason: ROCA, RSA of 1024
 /// bits or of `e = 1`, HMAC secrets short or empty, a point off its curve, `alg`, `use` and
-/// `crv` that disagree, and sets with secrets. The keys that are taken verify their token.
+/// `crv` that disagree, and a set of secrets with a public key. The keys that are taken verify
+/// their token.
 #[test]
 fn a_key_is_taken_only_as_wycheproof_finds_it() -> Result<(), Box<dyn Error>> {
     let file: Value = serde_json::from_str(VECTORS)?;
@@ -247,7 +270,11 @@ fn a_key_is_taken_only_as_wycheproof_finds_it() -> Result<(), Box<dyn Error>> {
                 (Ok(keys), None) => {
                     let opened = opened(keys, token);
 
-                    assert_eq!(opened.is_ok(), valid, "tcId {id}: {opened:?}");
+                    assert_eq!(
+                        opened.is_ok(),
+                        valid || OPENED.contains(&id),
+                        "tcId {id}: {opened:?}"
+                    );
                 }
 
                 (Ok(_), Some(expected)) => {

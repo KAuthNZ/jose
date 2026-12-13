@@ -20,6 +20,8 @@ mod discarded_key;
 
 mod secret_members;
 
+mod asymmetric_keys;
+
 mod publish_errors;
 
 #[cfg(test)]

@@ -111,8 +111,15 @@ impl Jwk<Private> {
 impl Jwk<Secret> {
     /// A symmetric JWK: `oct`.
     pub fn read_secret(source: &[u8]) -> Result<Self, JwkErrors> {
-        let common = CommonMembers::read(source)?;
+        Self::from_common(CommonMembers::read(source)?)
+    }
 
+    /// From members already parsed, as each key of a set of secrets is.
+    pub(in crate::jwk) fn from_members(members: ScrubbedMembers) -> Result<Self, JwkErrors> {
+        Self::from_common(CommonMembers::from_members(members)?)
+    }
+
+    fn from_common(common: CommonMembers) -> Result<Self, JwkErrors> {
         #[cfg(feature = "x509")]
         if common.material.has_x5c() {
             return Err(CertificateErrors::SecretKey.into());
@@ -124,14 +131,16 @@ impl Jwk<Secret> {
 
         Ok(Self {
             held: UnboundMaterial {
-                alg: common.metadata.alg(),
-
-                material: secret_material,
                 candidates,
+
+                alg: common.metadata.alg(),
+                material: secret_material,
             },
 
             kid: common.kid,
+
             key_ops: common.metadata.key_ops().cloned(),
+
             #[cfg(feature = "x509")]
             certificates: None,
         })

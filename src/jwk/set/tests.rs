@@ -4,11 +4,17 @@ use serde_json::json;
 
 use super::JwkSet;
 
+use crate::jws::Jws;
+
 use super::DiscardedKey;
 
 use super::GetErrors;
 
+use crate::key::Secret;
+
 use crate::key::Private;
+
+use crate::jwa::Hs256;
 
 use super::PublishErrors;
 
@@ -330,6 +336,76 @@ fn a_kid_repeated_on_keys_of_different_kty_refuses_the_set_too() {
     assert_eq!(
         read_public(&json!({ "keys": [okp("a"), ec] })).err(),
         Some(JwkSetErrors::DuplicateKid { index: 1 })
+    );
+}
+
+/// RFC 7517 A.3: a set of two secrets, one for AES Key Wrap, left out since this crate does no
+/// JWE, and the HMAC key of RFC 7515 A.1, which verifies the JWS of that appendix.
+#[test]
+fn the_set_of_secrets_of_rfc_7517_a_3_verifies_the_jws_of_rfc_7515_a_1() {
+    let set = JwkSet::<Secret>::read_secret(
+        json!({ "keys": [
+            { "kty": "oct", "alg": "A128KW", "k": "GawgguFyGrWKav7AX4VKUg" },
+            {
+                "kty": "oct",
+                "k": concat!(
+                    "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-",
+                    "1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow",
+                ),
+                "kid": "HMAC key used in JWS spec Appendix A.1 example",
+            },
+        ] })
+        .to_string()
+        .as_bytes(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        set.discarded()
+            .iter()
+            .map(DiscardedKey::index)
+            .collect::<Vec<_>>(),
+        [0]
+    );
+
+    let token = concat!(
+        "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.",
+        "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFt",
+        "cGxlLmNvbS9pc19yb290Ijp0cnVlfQ.",
+        "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+    );
+
+    let headers = Jws::verifier(token).compact().unwrap().headers();
+
+    let jwk = set.get(headers.kid()).unwrap().bind::<Hs256>().unwrap();
+
+    assert!(headers.verify(jwk.key()).is_ok());
+}
+
+/// A key of a `kty` known to be asymmetric refuses a set of secrets whole, before any key is read;
+/// one of a `kty` this crate does not know is only left out (RFC 7517 §5).
+#[test]
+fn only_an_asymmetric_kty_refuses_a_set_of_secrets() {
+    let secret = json!({
+        "kty": "oct", "kid": "a", "k": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    });
+
+    let read_secret =
+        |keys: Value| JwkSet::<Secret>::read_secret(json!({ "keys": keys }).to_string().as_bytes());
+
+    assert_eq!(
+        read_secret(json!([secret.clone(), okp("b")])).err(),
+        Some(JwkSetErrors::NotASecret { index: 1 })
+    );
+
+    let set = read_secret(json!([secret, { "kty": "nobody knows" }])).unwrap();
+
+    assert_eq!(
+        set.discarded()
+            .iter()
+            .map(DiscardedKey::index)
+            .collect::<Vec<_>>(),
+        [1]
     );
 }
 
