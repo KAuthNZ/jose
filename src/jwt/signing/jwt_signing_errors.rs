@@ -12,10 +12,10 @@ use crate::jwt::NumericDateErrors;
 pub enum JwtSigningErrors {
     Token(SigningErrors),
 
-    /// The clock of the system, read for the `iat` because none was given, is before the epoch or
     /// The `exp` of `expires_in`, that long after the `iat`, is after 9999.
     Exp(NumericDateErrors),
 
+    /// The clock of the system, read for the `iat` because none was given, is before the epoch or
     /// after 9999.
     Clock(NumericDateErrors),
 
