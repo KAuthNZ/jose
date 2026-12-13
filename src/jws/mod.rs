@@ -4,6 +4,8 @@ mod signing;
 
 mod constants;
 
+mod jws_builder;
+
 mod verification;
 
 #[cfg(test)]
@@ -11,9 +13,11 @@ mod security_tests;
 
 pub use entry::Jws;
 
+pub use jws_builder::JwsBuilder;
+
 pub use signing::Signer;
 
-pub use signing::JwsBuilder;
+pub use signing::Signing;
 
 pub use signing::ForCompact;
 
@@ -51,6 +55,8 @@ pub use verification::Verifier;
 
 pub use verification::Verified;
 
+pub use verification::Verifying;
+
 pub use verification::ModeErrors;
 
 pub use verification::Unverified;
@@ -58,8 +64,6 @@ pub use verification::Unverified;
 pub use verification::VerifiedJws;
 
 pub use verification::CompactErrors;
-
-pub use verification::UnverifiedJws;
 
 pub use verification::VerifierErrors;
 

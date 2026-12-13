@@ -17,7 +17,7 @@ mod compact;
 
 mod header_json;
 
-mod jws_builder;
+mod jws_signing;
 
 #[cfg(feature = "ml-dsa")]
 mod watched_rng;
@@ -53,7 +53,7 @@ pub use compact::CompactSigning;
 
 pub use compact::CompactBuilder;
 
-pub use jws_builder::JwsBuilder;
+pub use jws_signing::Signing;
 
 pub use mode::CompactDetachedJws;
 

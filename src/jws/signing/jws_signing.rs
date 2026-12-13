@@ -1,10 +1,16 @@
 use crate::jws::Jws;
 
+use crate::jws::JwsBuilder;
+
 use super::compact::CompactBuilder;
 
 use super::compact_detached::CompactDetachedBuilder;
 
 use super::unencoded_detached::UnencodedDetachedBuilder;
+
+/// The side of a JWS being made, before its serialization is chosen: nothing exists yet.
+#[derive(Debug)]
+pub struct Signing(());
 
 impl Jws {
     /// A JWS to sign: the serialization first, as when one is read, then the header and the
@@ -32,15 +38,12 @@ impl Jws {
     /// assert!(token.starts_with("eyJhbGciOiJIUzI1NiIsImtpZCI6IjIwMjYtMTIifQ."));
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
-    pub fn signer() -> JwsBuilder {
-        JwsBuilder(())
+    pub fn signer() -> JwsBuilder<Signing> {
+        JwsBuilder::new(Signing(()))
     }
 }
 
-/// A JWS being made, before its serialization is chosen.
-pub struct JwsBuilder(());
-
-impl JwsBuilder {
+impl JwsBuilder<Signing> {
     /// JWS Compact Serialization (RFC 7515 §7.1): `header.payload.signature`.
     pub fn compact(self) -> CompactBuilder {
         CompactBuilder::new()

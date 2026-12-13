@@ -25,7 +25,7 @@ mod jose_header;
 
 mod jws_payload;
 
-mod unverified_jws;
+mod jws_verifying;
 
 mod compact_errors;
 
@@ -62,7 +62,7 @@ pub use verified::VerifiedJws;
 
 pub use compact::UnverifiedCompact;
 
-pub use unverified_jws::UnverifiedJws;
+pub use jws_verifying::Verifying;
 
 pub use compact_errors::CompactErrors;
 
