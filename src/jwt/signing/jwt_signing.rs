@@ -12,6 +12,8 @@ use crate::jwk::Publishes;
 
 use crate::jwt::JwtId;
 
+use crate::jwt::Delay;
+
 use crate::jwt::Claims;
 
 use crate::jwt::Issuer;
@@ -132,9 +134,10 @@ impl ClaimsBuilder<Signing> {
         self
     }
 
-    /// `exp` as how long the token is valid: `lifetime` after its `iat` (RFC 7519 §4.1.4, §4.1.6),
-    /// the one set before this or else the clock of the system, read here once and kept as its
-    /// `iat`. An `iat` set after this does not move the `exp`. The last of this and
+    /// `exp` as how long the token is valid: `lifetime` after it starts to be (RFC 7519 §4.1.4,
+    /// §4.1.5, §4.1.6), at its `nbf` if one was set before this, or else at its `iat`, the one set
+    /// before this or else the clock of the system, read here once and kept as its `iat`. An `nbf`
+    /// or an `iat` set after this does not move the `exp`. The last of this and
     /// [`expiration_time`](Self::expiration_time) sets it.
     ///
     /// Whole seconds, as a NumericDate is, and never zero, a token never valid: a fraction or zero
@@ -144,22 +147,47 @@ impl ClaimsBuilder<Signing> {
 
         let claims = &mut self.target_mut().claims;
 
-        let iat = Self::issued_at_or_now(claims)?;
+        let start = match claims.nbf() {
+            Some(nbf) => nbf,
 
-        claims.expiration_time(lifetime.after(iat).map_err(JwtSigningErrors::Exp)?);
+            None => Self::issued_at_or_now(claims)?,
+        };
+
+        claims.expiration_time(lifetime.after(start).map_err(JwtSigningErrors::Exp)?);
 
         Ok(self)
     }
 
-    /// `nbf` (RFC 7519 §4.1.5): valid from it on.
+    /// `nbf` (RFC 7519 §4.1.5): valid from it on. The last of this and
+    /// [`not_before_in`](Self::not_before_in) sets it.
     pub fn not_before(mut self, nbf: NumericDate) -> Self {
         self.target_mut().claims.not_before(nbf);
 
         self
     }
 
+    /// `nbf` as how long after its `iat` the token starts to be valid (RFC 7519 §4.1.5, §4.1.6),
+    /// the `iat` set before this or else the clock of the system, read here once and kept as its
+    /// `iat`. An `iat` set after this does not move the `nbf`. The last of this and
+    /// [`not_before`](Self::not_before) sets it.
+    ///
+    /// Whole seconds, as a NumericDate is: a fraction is refused, never truncated, and an `nbf`
+    /// after 9999 too. Zero is the `iat` itself: a token valid as soon as it is issued, its `nbf`
+    /// there for whoever asks for one, from the same reading of the clock.
+    pub fn not_before_in(mut self, delay: Duration) -> Result<Self, JwtSigningErrors> {
+        let delay = Delay::new(delay)?;
+
+        let claims = &mut self.target_mut().claims;
+
+        let iat = Self::issued_at_or_now(claims)?;
+
+        claims.not_before(delay.after(iat).map_err(JwtSigningErrors::Nbf)?);
+
+        Ok(self)
+    }
+
     /// `iat` (RFC 7519 §4.1.6). Without it, the clock of the system, read once when it is signed or
-    /// by [`expires_in`](Self::expires_in).
+    /// by [`expires_in`](Self::expires_in) or [`not_before_in`](Self::not_before_in).
     pub fn issued_at(mut self, iat: NumericDate) -> Self {
         self.target_mut().claims.issued_at(iat);
 
@@ -203,8 +231,9 @@ impl ClaimsBuilder<Signing> {
 
     /// The claims set as the payload of a compact JWS, the key signing it with its own `alg`
     /// (RFC 7519 §7.1). Its `iat` is the one it has, given or kept by
-    /// [`expires_in`](Self::expires_in), or else the clock of the system read here, once
-    /// (RFC 7519 §4.1.6).
+    /// [`expires_in`](Self::expires_in) or [`not_before_in`](Self::not_before_in), or else the clock
+    /// of the system read here, once (RFC 7519 §4.1.6). One whose `nbf` is not before its `exp`
+    /// would never be valid (RFC 7519 §4.1.4, §4.1.5), and is refused whichever setters set them.
     ///
     /// ```
     /// use std::time::Duration;
@@ -268,8 +297,15 @@ impl ClaimsBuilder<Signing> {
         Ok(CompactSigning::new(header, Self::payload(claims)?).sign_embedding_jwk(key)?)
     }
 
-    /// The claims set as it is signed, its `iat` the one it has or the clock of the system.
+    /// The claims set as it is signed: refused if never valid, before the clock is read, and its
+    /// `iat` the one it has or the clock of the system.
     fn payload(mut claims: Claims<Unsigned>) -> Result<Vec<u8>, JwtSigningErrors> {
+        if let (Some(nbf), Some(exp)) = (claims.nbf(), claims.exp())
+            && nbf >= exp
+        {
+            return Err(JwtSigningErrors::NeverValid);
+        }
+
         Self::issued_at_or_now(&mut claims)?;
 
         Ok(claims.into_json().into_bytes())

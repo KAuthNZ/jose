@@ -1,3 +1,5 @@
+use super::Delay;
+
 use super::Leeway;
 
 use super::Lifetime;
@@ -7,6 +9,8 @@ use serde_json::json;
 use super::NumericDate;
 
 use std::time::Duration;
+
+use super::DelayErrors;
 
 use super::LeewayErrors;
 
@@ -93,5 +97,17 @@ fn a_lifetime_is_whole_seconds_and_never_zero() {
     assert_eq!(
         Lifetime::new(Duration::from_millis(1_500)),
         Err(LifetimeErrors::NotWholeSeconds)
+    );
+}
+
+/// Whole seconds, as a NumericDate is. Zero is taken, unlike a lifetime: an `nbf` equal to its
+/// `iat` is a token valid as soon as it is issued (RFC 7519 §4.1.5), never one never valid.
+#[test]
+fn a_delay_is_whole_seconds_and_may_be_zero() {
+    assert!(Delay::new(Duration::ZERO).is_ok());
+
+    assert_eq!(
+        Delay::new(Duration::from_millis(1_500)),
+        Err(DelayErrors::NotWholeSeconds)
     );
 }

@@ -41,11 +41,15 @@ pub use claims_set::Claims;
 
 pub use claims::NumericDate;
 
+pub use claims::DelayErrors;
+
 pub use claims::LeewayErrors;
 
 pub use claims_set::Expected;
 
 pub use claims_set::Unsigned;
+
+pub(crate) use claims::Delay;
 
 pub(crate) use claims::Leeway;
 

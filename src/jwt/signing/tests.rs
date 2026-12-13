@@ -190,6 +190,122 @@ fn an_exp_past_9999_is_refused() {
     }
 }
 
+/// The `nbf` of `not_before_in` counts from the `iat`, the one given or the clock of the system
+/// read once. Zero is the `iat` itself, and the `exp` of `expires_in` after it counts from there.
+#[test]
+fn not_before_in_counts_from_the_iat() {
+    let given = Jwt::signer()
+        .claims()
+        .issued_at(date(1_700_000_000))
+        .not_before_in(Duration::from_secs(30))
+        .unwrap()
+        .sign(&key())
+        .unwrap();
+
+    assert_eq!(
+        Jwt::verifier(&given).unwrap().claims().nbf(),
+        Some(date(1_700_000_030))
+    );
+
+    let now = Jwt::signer()
+        .claims()
+        .not_before_in(Duration::ZERO)
+        .unwrap()
+        .expires_in(Duration::from_secs(300))
+        .unwrap()
+        .sign(&key())
+        .unwrap();
+
+    let claims = Jwt::verifier(&now).unwrap().claims();
+
+    let iat = claims.iat().map(NumericDate::as_secs);
+
+    assert_eq!(claims.nbf().map(NumericDate::as_secs), iat);
+
+    assert_eq!(
+        claims.exp().map(NumericDate::as_secs),
+        iat.map(|iat| iat + 300)
+    );
+}
+
+/// An `nbf` past 9999 is refused as `not_before_in` counts it, one past what a `u64` holds too:
+/// wrapped around, it would be a date that already came, and the token valid at once.
+#[test]
+fn an_nbf_past_9999_is_refused() {
+    let refusal = |delay: Duration| {
+        Jwt::signer()
+            .claims()
+            .issued_at(date(253_402_300_798))
+            .not_before_in(delay)
+            .err()
+    };
+
+    assert_eq!(refusal(Duration::from_secs(1)), None);
+
+    for delay in [Duration::from_secs(2), Duration::from_secs(u64::MAX)] {
+        assert_eq!(
+            refusal(delay),
+            Some(JwtSigningErrors::Nbf(NumericDateErrors::OutOfRange))
+        );
+    }
+}
+
+/// RFC 7519 §4.1.4, §4.1.5: a token is valid from its `nbf` and before its `exp`, so how long it is
+/// valid counts from its `nbf`: five minutes from an hour on, not five minutes from now.
+#[test]
+fn expires_in_counts_from_the_nbf() {
+    let token = Jwt::signer()
+        .claims()
+        .issued_at(date(1_700_000_000))
+        .not_before_in(Duration::from_secs(3_600))
+        .unwrap()
+        .expires_in(Duration::from_secs(300))
+        .unwrap()
+        .sign(&key())
+        .unwrap();
+
+    assert_eq!(exp_of(&token), Some(date(1_700_003_900)));
+}
+
+/// RFC 7519 §4.1.4, §4.1.5: with its `nbf` at or after its `exp` there is no instant it is valid
+/// at, so it is never signed, however both were set: an `nbf` set after `expires_in` counted the
+/// `exp` from the `iat` included.
+#[test]
+fn a_token_never_valid_is_refused() {
+    let window = |nbf: u64, exp: u64| {
+        Jwt::signer()
+            .claims()
+            .not_before(date(nbf))
+            .expiration_time(date(exp))
+            .sign(&key())
+            .err()
+    };
+
+    assert_eq!(window(1_700_000_000, 1_700_000_001), None);
+
+    assert_eq!(
+        window(1_700_000_000, 1_700_000_000),
+        Some(JwtSigningErrors::NeverValid)
+    );
+
+    assert_eq!(
+        window(1_700_000_001, 1_700_000_000),
+        Some(JwtSigningErrors::NeverValid)
+    );
+
+    let nbf_last = Jwt::signer()
+        .claims()
+        .issued_at(date(1_700_000_000))
+        .expires_in(Duration::from_secs(300))
+        .unwrap()
+        .not_before_in(Duration::from_secs(3_600))
+        .unwrap()
+        .sign(&key())
+        .err();
+
+    assert_eq!(nbf_last, Some(JwtSigningErrors::NeverValid));
+}
+
 /// Each extra claim is checked against those set before it, whichever setter set each.
 #[test]
 fn an_extra_claim_set_twice_is_refused_when_set_again() {

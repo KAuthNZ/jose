@@ -3,8 +3,8 @@ use std::fmt;
 /// Why a span is not how long a token is valid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LifetimeErrors {
-    /// Zero: its `exp` would be its `iat`, and a token is valid only before its `exp`
-    /// (RFC 7519 §4.1.4), so it would never be.
+    /// Zero: its `exp` would be where it starts to be valid, and a token is valid only before its
+    /// `exp` (RFC 7519 §4.1.4), so it would never be.
     Zero,
 
     /// A fraction of a second: a NumericDate is whole seconds, and nothing is truncated or
