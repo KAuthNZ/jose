@@ -9,9 +9,10 @@ use super::key_members::KeyMembers;
 use super::scrubbed_members::ScrubbedMembers;
 
 /// One JWK as it came: every registered member checked in its JSON type, and nothing more, `kty`
-/// included. Members that are not registered are dropped (RFC 7517 §4), and so are `x5u`, `x5t`
-/// and `x5t#S256` once checked: nothing here checks a certificate against the key, so nothing here
-/// may let one vouch for it. `x5c` goes with the material: it is the key again, as a certificate.
+/// included. Members that are not registered are dropped (RFC 7517 §4), and so are `x5u` and `x5t`
+/// once checked: nothing here checks a certificate against the key, so nothing here may let one
+/// vouch for it. `x5c` and `x5t#S256` are taken by the material: the key again, as a certificate,
+/// and the thumbprint of one.
 ///
 /// Without `Debug` on purpose: `material` may hold secret members.
 pub(in crate::jwk) struct RawJwk {
@@ -40,8 +41,6 @@ impl TryFrom<ScrubbedMembers> for RawJwk {
 
         let alg = take_string(&mut members, "alg")?;
 
-        let x5c = take_strings(&mut members, "x5c")?;
-
         let key_use = take_string(&mut members, "use")?;
 
         let key_ops = take_strings(&mut members, "key_ops")?;
@@ -50,15 +49,13 @@ impl TryFrom<ScrubbedMembers> for RawJwk {
 
         take_string(&mut members, "x5t")?;
 
-        take_string(&mut members, "x5t#S256")?;
-
         Ok(Self {
             kty,
             kid,
             alg,
             key_use,
             key_ops,
-            material: KeyMembers::take_from(&mut members, x5c)?,
+            material: KeyMembers::take_from(&mut members)?,
         })
     }
 }

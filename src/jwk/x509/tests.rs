@@ -330,6 +330,48 @@ fn a_key_unlike_what_its_algorithm_says_is_malformed() {
     }
 }
 
+/// RFC 7517 §4.9: `x5t#S256` is the base64url of the SHA-256 of the DER of a certificate, beside
+/// an `x5c` of its first one: the one of a certificate after it is refused. The thumbprint of
+/// Appendix B was computed with OpenSSL.
+#[test]
+fn x5t_s256_is_the_thumbprint_of_the_first_certificate() {
+    const APPENDIX_B_THUMBPRINT: &str = "pJm2BBpkB8y7tCqrWM0X37WOmQTO8zQw-VpxVgBb21I";
+
+    let mut jwk = appendix_b();
+
+    jwk.insert("x5t#S256".to_owned(), json!(APPENDIX_B_THUMBPRINT));
+
+    assert!(read(&jwk).unwrap().certificates().is_some());
+
+    let mut p256 = vector(SELF_SIGNED, "RFC 7515 A.3.1, P-256, its certificate");
+
+    let p256_certificate = Base64::encode_string(&first_der(&p256));
+
+    p256.insert(
+        "x5c".to_owned(),
+        json!([p256_certificate, certificate_text()]),
+    );
+
+    p256.insert("x5t#S256".to_owned(), json!(APPENDIX_B_THUMBPRINT));
+
+    assert_eq!(
+        refused(&p256),
+        JwkErrors::Certificate(CertificateErrors::ThumbprintMismatch)
+    );
+
+    for x5t_s256 in [
+        format!("{APPENDIX_B_THUMBPRINT}="),
+        APPENDIX_B_THUMBPRINT.replace('-', "+"),
+    ] {
+        jwk.insert("x5t#S256".to_owned(), json!(x5t_s256));
+
+        assert_eq!(
+            refused(&jwk),
+            JwkErrors::Certificate(CertificateErrors::ThumbprintNotBase64url)
+        );
+    }
+}
+
 #[test]
 fn an_empty_x5c_has_no_certificate_to_carry_the_key() {
     assert_eq!(
@@ -354,7 +396,8 @@ fn a_secret_key_takes_no_certificate() {
 }
 
 /// What is not compared is dropped unread: `x5u` and `x5t`, which a certificate it is not given
-/// can't be checked against, and the `x5c` of a private key, which is never asked for one.
+/// can't be checked against, an `x5t#S256` with no `x5c` to be the hash of, and the `x5c` of a
+/// private key, which is never asked for one.
 #[test]
 fn what_is_not_compared_is_dropped_unread() {
     let mut public = appendix_b();
@@ -365,9 +408,17 @@ fn what_is_not_compared_is_dropped_unread() {
 
     assert!(read(&public).unwrap().certificates().is_some());
 
+    let mut alone = another_rsa_key(&["n", "e"]);
+
+    alone.insert("x5t#S256".to_owned(), json!("not even base64url"));
+
+    assert!(read(&alone).unwrap().certificates().is_none());
+
     let mut private = another_rsa_key(&["n", "e", "d", "p", "q", "dp", "dq", "qi"]);
 
     private.insert("x5c".to_owned(), json!([certificate_text()]));
+
+    private.insert("x5t#S256".to_owned(), json!("not even base64url"));
 
     assert!(Jwk::read_private(Value::Object(private).to_string().as_bytes()).is_ok());
 }

@@ -69,7 +69,7 @@ impl Jwk<Public> {
 
         #[cfg(feature = "x509")]
         let certificates = x5c
-            .as_deref()
+            .as_ref()
             .map(|x5c| CertificateChain::read(x5c, &held))
             .transpose()?;
 

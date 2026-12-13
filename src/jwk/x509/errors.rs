@@ -27,6 +27,12 @@ pub enum CertificateErrors {
 
     /// On a symmetric key, which has no public key for a certificate to carry.
     SecretKey,
+
+    /// `x5t#S256` not unpadded base64url (RFC 7517 §4.9).
+    ThumbprintNotBase64url,
+
+    /// `x5t#S256` is not the SHA-256 of the DER of the first certificate (RFC 7517 §4.9).
+    ThumbprintMismatch,
 }
 
 impl fmt::Display for CertificateErrors {
@@ -56,6 +62,12 @@ impl fmt::Display for CertificateErrors {
             }
 
             Self::SecretKey => f.write_str("`x5c` came with a secret key"),
+
+            Self::ThumbprintNotBase64url => f.write_str("`x5t#S256` is not base64url"),
+
+            Self::ThumbprintMismatch => {
+                f.write_str("`x5t#S256` is not the thumbprint of the first `x5c` certificate")
+            }
         }
     }
 }
