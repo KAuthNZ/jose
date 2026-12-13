@@ -36,8 +36,6 @@ pub(crate) use ec::EcPrivateKey;
 
 pub(crate) use okp::OkpPrivateKey;
 
-pub(in crate::jwk) use rsa::RsaPrivateKeyMembers;
-
 pub(crate) use public_members::Publishes;
 
 pub(crate) use public_members::PublicMembers;

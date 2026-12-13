@@ -9,7 +9,9 @@ use super::key_members::KeyMembers;
 use super::scrubbed_members::ScrubbedMembers;
 
 /// One JWK as it came: every registered member checked in its JSON type, and nothing more, `kty`
-/// included. Members that are not registered are dropped (RFC 7517 §4).
+/// included. Members that are not registered are dropped (RFC 7517 §4), and so are `x5u`, `x5c`,
+/// `x5t` and `x5t#S256` once checked: nothing here checks a certificate against the key, so
+/// nothing here may let one vouch for it.
 ///
 /// Without `Debug` on purpose: `material` may hold secret members.
 pub(in crate::jwk) struct RawJwk {
@@ -23,14 +25,6 @@ pub(in crate::jwk) struct RawJwk {
 
     pub(in crate::jwk) key_ops: Option<Vec<String>>,
 
-    pub(in crate::jwk) x5u: Option<String>,
-
-    pub(in crate::jwk) x5c: Option<Vec<String>>,
-
-    pub(in crate::jwk) x5t: Option<String>,
-
-    pub(in crate::jwk) x5t_s256: Option<String>,
-
     pub(in crate::jwk) material: KeyMembers,
 }
 
@@ -42,16 +36,28 @@ impl TryFrom<ScrubbedMembers> for RawJwk {
     fn try_from(mut members: ScrubbedMembers) -> Result<Self, Self::Error> {
         let kty = take_string(&mut members, "kty")?.ok_or(RawJwkErrors::MissingKty)?;
 
+        let kid = take_string(&mut members, "kid")?;
+
+        let alg = take_string(&mut members, "alg")?;
+
+        let key_use = take_string(&mut members, "use")?;
+
+        let key_ops = take_strings(&mut members, "key_ops")?;
+
+        take_string(&mut members, "x5u")?;
+
+        take_strings(&mut members, "x5c")?;
+
+        take_string(&mut members, "x5t")?;
+
+        take_string(&mut members, "x5t#S256")?;
+
         Ok(Self {
             kty,
-            kid: take_string(&mut members, "kid")?,
-            alg: take_string(&mut members, "alg")?,
-            key_use: take_string(&mut members, "use")?,
-            key_ops: take_strings(&mut members, "key_ops")?,
-            x5u: take_string(&mut members, "x5u")?,
-            x5c: take_strings(&mut members, "x5c")?,
-            x5t: take_string(&mut members, "x5t")?,
-            x5t_s256: take_string(&mut members, "x5t#S256")?,
+            kid,
+            alg,
+            key_use,
+            key_ops,
             material: KeyMembers::take_from(&mut members)?,
         })
     }

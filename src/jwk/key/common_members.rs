@@ -33,9 +33,6 @@ impl CommonMembers {
 
     /// From members already parsed, as each key of a JWK Set is. The cheap judgement first: the
     /// metadata are strings, the material is decoded later and checked on its curve or modulus.
-    ///
-    /// `x5u`, `x5c`, `x5t` and `x5t#S256` are dropped unread: nothing here checks a certificate
-    /// against the key, so nothing here may let one vouch for it.
     pub(super) fn from_members(members: ScrubbedMembers) -> Result<Self, JwkErrors> {
         let RawJwk {
             kty,
@@ -44,7 +41,6 @@ impl CommonMembers {
             key_use,
             key_ops,
             material,
-            ..
         } = RawJwk::try_from(members)?;
 
         let kid = kid.map(Kid::read).transpose()?;
