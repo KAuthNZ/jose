@@ -44,28 +44,31 @@ default-features = false
 features = ["alloc"]
 
 # Ed25519, read so that only a key a real signer could have is accepted: small and mixed order
-# refused, and its secret wiped on drop.
+# refused, and its secret wiped on drop. `fast`, one of its defaults, for the multiples of the base
+# point written into the binary and read in constant time: a signature in less than half the time.
 [dependencies.ed25519-dalek]
 version = "3.0.0"
 default-features = false
-features = ["zeroize"]
+features = ["zeroize", "fast"]
 
 # P-256, P-384 and P-521: a point read only when it is on its curve, and a `d` only when it is the
-# one of that point.
+# one of that point. `precomputed-tables` for the multiples of the generator, computed once per
+# process and read in constant time: a P-256 signature in a third of the time. `std` is what
+# computes them once.
 [dependencies.p256]
 version = "0.14.0"
 default-features = false
-features = ["ecdsa"]
+features = ["ecdsa", "precomputed-tables", "std"]
 
 [dependencies.p384]
 version = "0.14.0"
 default-features = false
-features = ["ecdsa"]
+features = ["ecdsa", "precomputed-tables", "std"]
 
 [dependencies.p521]
 version = "0.14.0"
 default-features = false
-features = ["ecdsa"]
+features = ["ecdsa", "precomputed-tables", "std"]
 
 # The coordinates of the three curves, read and written through one generic path.
 [dependencies.elliptic-curve]
