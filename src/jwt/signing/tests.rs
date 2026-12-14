@@ -6,6 +6,8 @@ use crate::jwt::Jwt;
 
 use crate::key::Key;
 
+use crate::base64url;
+
 use crate::jwa::Hs256;
 
 use crate::jwt::JwtId;
@@ -73,6 +75,52 @@ fn every_claim_is_read_back_as_it_was_signed() {
     assert_eq!(claims.iat(), Some(date(1_700_000_001)));
     assert_eq!(claims.jti().map(JwtId::as_str), Some("4f1g"));
     assert_eq!(claims.extra().get("cnf"), Some(&cnf));
+}
+
+/// The claims set is written as serde_json writes the same object: in the order of the names,
+/// without whitespace, each name and value escaped as JSON escapes it.
+#[test]
+fn the_claims_set_is_written_as_serde_json_writes_it() {
+    let token = Jwt::signer()
+        .claims()
+        .issuer(Issuer::new("https://as.example").unwrap())
+        .subject(Subject::new("alice").unwrap())
+        .audience(Audience::many(["https://rs.example", "urn:rs"]).unwrap())
+        .expiration_time(date(1_900_000_000))
+        .not_before(date(1_700_000_000))
+        .issued_at(date(1_700_000_001))
+        .jwt_id(JwtId::new("4f1g").unwrap())
+        .extra(
+            "cnf",
+            json!({ "jkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" }),
+        )
+        .unwrap()
+        .extra("acr", json!(["a \"b\" \\ c\n", 2, false]))
+        .unwrap()
+        .extra_dynamic("x\"y", 1)
+        .unwrap()
+        .sign(&key())
+        .unwrap();
+
+    let expected = json!({
+        "iss": "https://as.example",
+        "sub": "alice",
+        "aud": ["https://rs.example", "urn:rs"],
+        "exp": 1_900_000_000,
+        "nbf": 1_700_000_000,
+        "iat": 1_700_000_001,
+        "jti": "4f1g",
+        "cnf": { "jkt": "0ZcOCORZNYy-DWpqq30jZyJGHTN0d2HglBV3uiguA4I" },
+        "acr": ["a \"b\" \\ c\n", 2, false],
+        "x\"y": 1,
+    });
+
+    let payload = token.split('.').nth(1).unwrap();
+
+    assert_eq!(
+        base64url::decode(payload).unwrap(),
+        expected.to_string().into_bytes()
+    );
 }
 
 /// FAPI 2.0 takes the `aud` of a client assertion only as a string: the form given is the form

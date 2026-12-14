@@ -37,6 +37,25 @@ fn a_control_character_is_escaped() {
 }
 
 #[test]
+fn a_string_is_written_byte_for_byte_as_serde_json_writes_it() {
+    let chars = (0u8..=0x7f)
+        .map(char::from)
+        .chain(['\u{e9}', '\u{20ac}', '\u{2028}', '\u{1f600}']);
+
+    for c in chars {
+        let text = format!("a{c}b");
+
+        let members = BTreeMap::from([("k", text.as_str())]);
+
+        assert_eq!(
+            write_object(&members),
+            format!(r#"{{"k":{}}}"#, serde_json::Value::from(text.as_str())),
+            "{c:?}"
+        );
+    }
+}
+
+#[test]
 fn an_array_member_is_written_in_the_order_given_between_strings() {
     let members = BTreeMap::from([
         ("kty", Member::Text("EC")),

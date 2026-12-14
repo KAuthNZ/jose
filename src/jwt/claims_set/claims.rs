@@ -2,6 +2,8 @@ use std::borrow::Cow;
 
 use std::marker::PhantomData;
 
+use std::collections::BTreeMap;
+
 use serde_json::Map;
 
 use serde_json::Value;
@@ -16,6 +18,8 @@ use crate::jwt::Leeway;
 
 use crate::jwt::Subject;
 
+use crate::json::Member;
+
 use crate::jws::Verified;
 
 use crate::jwt::Audience;
@@ -27,6 +31,8 @@ use crate::json::JsonErrors;
 use crate::jwt::NumericDate;
 
 use crate::jws::MAX_TOKEN_LEN;
+
+use crate::json::write_members;
 
 use crate::jwt::ExtraClaimErrors;
 
@@ -342,9 +348,47 @@ impl Claims<Unsigned> {
         Ok(())
     }
 
-    /// The claims set as it is signed, without whitespace.
+    /// The claims set as it is signed, without whitespace, in the order of the names. No extra
+    /// claim can take a registered name, so none is written twice.
     pub(crate) fn into_json(self) -> String {
-        self.into_value().to_string()
+        let aud = self.aud.as_ref().map(|aud| match aud {
+            Audience::Single(value) => Member::Text(value),
+
+            Audience::Many(values) => Member::List(values.iter().map(String::as_str).collect()),
+        });
+
+        let registered = [
+            (
+                "iss",
+                self.iss.as_ref().map(|iss| Member::Text(iss.as_str())),
+            ),
+            (
+                "sub",
+                self.sub.as_ref().map(|sub| Member::Text(sub.as_str())),
+            ),
+            ("aud", aud),
+            ("exp", self.exp.map(|exp| Member::Number(exp.as_secs()))),
+            ("nbf", self.nbf.map(|nbf| Member::Number(nbf.as_secs()))),
+            ("iat", self.iat.map(|iat| Member::Number(iat.as_secs()))),
+            (
+                "jti",
+                self.jti.as_ref().map(|jti| Member::Text(jti.as_str())),
+            ),
+        ];
+
+        let mut members: BTreeMap<&str, Member<'_>> = self
+            .extra
+            .iter()
+            .map(|(name, value)| (name.as_str(), Member::Json(value)))
+            .collect();
+
+        members.extend(
+            registered
+                .into_iter()
+                .filter_map(|(name, value)| value.map(|value| (name, value))),
+        );
+
+        write_members(&members)
     }
 }
 

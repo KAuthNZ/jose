@@ -6,6 +6,8 @@ mod member;
 
 mod object;
 
+mod constants;
+
 mod strict_value;
 
 mod strict_object;
