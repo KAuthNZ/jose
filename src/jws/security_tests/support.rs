@@ -57,9 +57,7 @@ pub(super) fn hs256() -> Key<Secret<Hs256>> {
 pub(super) fn es256() -> Key<Private<Es256>> {
     let d = base64url::decode("jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI").unwrap();
 
-    Key::from_held(EcCurvePrivateKey::from_secret(
-        SecretKey::from_slice(&d).unwrap(),
-    ))
+    Key::from_held(EcCurvePrivateKey::from_secret(SecretKey::from_slice(&d).unwrap()).unwrap())
 }
 
 /// The Ed25519 key of RFC 8037 A.1.
@@ -69,7 +67,7 @@ pub(super) fn ed25519() -> Key<Private<Ed25519>> {
         .try_into()
         .unwrap();
 
-    Key::from_held(Ed25519PrivateKey::from_seed(&seed))
+    Key::from_held(Ed25519PrivateKey::from_seed(&seed).unwrap())
 }
 
 /// A member of the RSA key of RFC 7515 A.2, in base64url as the RFC prints it.

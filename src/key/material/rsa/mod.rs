@@ -12,6 +12,9 @@ mod rsa_private_key;
 
 mod rsa_private_components;
 
+#[cfg(feature = "aws-lc-rs")]
+mod rsa_verifying_keys;
+
 #[cfg(test)]
 mod tests;
 

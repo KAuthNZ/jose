@@ -1,14 +1,12 @@
 use hmac::Hmac;
 
-use hmac::Mac as _;
-
-use hmac::KeyInit as _;
-
 use sha2::Sha256;
 
 use sha2::Sha384;
 
 use sha2::Sha512;
+
+use hmac::Mac as _;
 
 use crate::key::Key;
 
@@ -18,11 +16,13 @@ use crate::jwa::Hs384;
 
 use crate::jwa::Hs512;
 
+use hmac::KeyInit as _;
+
 use crate::key::Secret;
 
-use super::signer::Signer;
+use crate::jws::Signer;
 
-use super::signer_errors::SignerErrors;
+use crate::jws::SignerErrors;
 
 /// HMAC with SHA-256 (RFC 7518 §3.2): 32 bytes. The secret already has at least that many: the
 /// key checked it when it was made.

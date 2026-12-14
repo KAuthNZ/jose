@@ -1,3 +1,14 @@
+#[cfg(all(feature = "rust_crypto", feature = "aws-lc-rs"))]
+compile_error!(
+    "`rust_crypto` and `aws-lc-rs` are two backends, one or the other: to sign and verify with \
+     aws-lc, turn `rust_crypto` off with `default-features = false`"
+);
+
+#[cfg(not(any(feature = "rust_crypto", feature = "aws-lc-rs")))]
+compile_error!(
+    "no backend to sign and verify with: turn on `rust_crypto`, the default, or `aws-lc-rs`"
+);
+
 mod json;
 
 mod header;

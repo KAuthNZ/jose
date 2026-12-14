@@ -20,6 +20,6 @@ impl Generates for Private<Ed25519> {
 
         getrandom::fill(seed.as_mut()).map_err(|_| GenerateErrors::Rng)?;
 
-        Ok(Key::from_held(Ed25519PrivateKey::from_seed(&seed)))
+        Ok(Key::from_held(Ed25519PrivateKey::from_seed(&seed)?))
     }
 }

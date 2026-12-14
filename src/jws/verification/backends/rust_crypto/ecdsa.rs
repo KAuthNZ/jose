@@ -8,13 +8,13 @@ use crate::jwa::Es512;
 
 use crate::key::Public;
 
-use super::sealed::Sealed;
+use crate::jws::Verifier;
 
-use super::verifier::Verifier;
-
-use super::verifier_errors::VerifierErrors;
+use crate::jws::VerifierErrors;
 
 use p256::ecdsa::signature::Verifier as _;
+
+use crate::jws::verification::sealed::Sealed;
 
 /// P-256 and SHA-256 (RFC 7518 §3.4): `R‖S`, 32 bytes each, as the signer writes it. DER, any
 /// other length, and an `R` or `S` that is zero or not below the order of the group are refused.

@@ -1,14 +1,14 @@
 use crate::key::Key;
 
+use crate::jws::Signer;
+
 use crate::jwa::Ed25519;
 
 use crate::key::Private;
 
-use super::signer::Signer;
+use crate::jws::SignerErrors;
 
 use ed25519_dalek::Signer as _;
-
-use super::signer_errors::SignerErrors;
 
 /// Ed25519 as RFC 8032 §5.1.6 signs: deterministic, the same input always gives the same
 /// signature.

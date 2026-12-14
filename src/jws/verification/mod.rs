@@ -1,10 +1,4 @@
-mod rsa;
-
-mod hmac;
-
 mod mode;
-
-mod ecdsa;
 
 mod trust;
 
@@ -15,7 +9,7 @@ mod ml_dsa;
 
 mod compact;
 
-mod ed25519;
+mod backends;
 
 mod verifier;
 

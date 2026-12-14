@@ -1,20 +1,20 @@
 use crate::key::Key;
 
+use crate::key::Public;
+
 use crate::jwa::Ed25519;
 
-use crate::key::Public;
+use crate::jws::Verifier;
 
 use ed25519_dalek::Signature;
 
-use super::sealed::Sealed;
-
-use super::verifier::Verifier;
+use crate::jws::VerifierErrors;
 
 use ed25519_dalek::Verifier as _;
 
-use super::constants::SMALL_ORDER;
+use crate::jws::verification::sealed::Sealed;
 
-use super::verifier_errors::VerifierErrors;
+use crate::jws::verification::constants::SMALL_ORDER;
 
 /// Strict as the backend's `verify_strict`, without decompressing `R`: an `S` not below the order
 /// of the group is refused (RFC 8032 §5.1.7), `R` is compared byte for byte with the canonical one

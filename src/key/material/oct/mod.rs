@@ -2,6 +2,9 @@ mod errors;
 
 mod oct_secret_key;
 
+#[cfg(feature = "aws-lc-rs")]
+mod aws_lc_hmac_keys;
+
 #[cfg(test)]
 mod tests;
 

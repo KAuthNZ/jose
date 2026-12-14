@@ -6,11 +6,11 @@ use crate::jwa::Es384;
 
 use crate::jwa::Es512;
 
+use crate::jws::Signer;
+
 use crate::key::Private;
 
-use super::signer::Signer;
-
-use super::signer_errors::SignerErrors;
+use crate::jws::SignerErrors;
 
 use p256::ecdsa::signature::Signer as _;
 

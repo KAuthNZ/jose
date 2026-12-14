@@ -32,7 +32,7 @@ use elliptic_curve::FieldBytes;
 
 use super::verifier::Verifier;
 
-use elliptic_curve::CurveArithmetic;
+use crate::key::material::NamedCurve;
 
 use crate::key::material::RsaPublicKey;
 
@@ -56,7 +56,7 @@ fn padded(hex: &str, bytes: usize) -> Vec<u8> {
 /// The point of `C` at `(x, y)`, each the full width of the field.
 fn ec<C>(x: &[u8], y: &[u8]) -> EcCurvePublicKey<C>
 where
-    C: CurveArithmetic,
+    C: NamedCurve,
 {
     EcCurvePublicKey::from_coordinates(
         &FieldBytes::<C>::try_from(x).unwrap(),

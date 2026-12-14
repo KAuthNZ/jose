@@ -4,6 +4,16 @@ version = "0.0.1"
 edition = "2024"
 
 [features]
+default = ["rust_crypto"]
+
+# The backend that signs and verifies, one or the other and never both: RustCrypto, the default,
+# or aws-lc through aws-lc-rs, with `default-features = false`. The RustCrypto crates read and
+# check every key with either, so what one backend refuses the other refuses too. ML-DSA signs and
+# verifies with its own crate under both.
+rust_crypto = []
+
+aws-lc-rs = ["dep:aws-lc-rs"]
+
 # AKP keys and ML-DSA-44, ML-DSA-65 and ML-DSA-87 (RFC 9964). Off unless asked for: its backend
 # has never been audited.
 ml-dsa = ["dep:ml-dsa"]
@@ -127,6 +137,15 @@ version = "0.1.2"
 optional = true
 default-features = false
 features = ["alloc", "zeroize", "rand_core"]
+
+# aws-lc, only with the feature of the same name: what signs and verifies RS*, PS*, ES*, Ed25519
+# and HS* in place of the RustCrypto crates. Each key is handed to it once, when the key is made,
+# and kept as aws-lc keeps it.
+[dependencies.aws-lc-rs]
+version = "1.20.0"
+optional = true
+default-features = false
+features = ["aws-lc-sys", "alloc"]
 
 # X.509 certificates, only with the feature of the same name, each parsed as strict DER. Without
 # its defaults: neither `pem` nor `std`, and never `builder`, the only one that brings SHA-1 in.

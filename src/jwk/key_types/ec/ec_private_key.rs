@@ -4,10 +4,6 @@ use p384::NistP384;
 
 use p521::NistP521;
 
-use ecdsa::EcdsaCurve;
-
-use elliptic_curve::CurveArithmetic;
-
 use crate::jwa::Curve;
 
 use super::decoding;
@@ -19,6 +15,8 @@ use super::errors::EcErrors;
 use super::ec_public_key::EcPublicKey;
 
 use crate::key::material::Duplicate;
+
+use crate::key::material::NamedCurve;
 
 use crate::key::material::PublicSide;
 
@@ -83,7 +81,7 @@ impl EcPrivateKey {
 /// `x`, `y` and `d` as they came in the JWK, as a key of `C`.
 fn on_curve<C>(x: &str, y: &str, d: &str) -> Result<EcCurvePrivateKey<C>, ClassificationErrors>
 where
-    C: EcdsaCurve + CurveArithmetic,
+    C: NamedCurve,
 {
     let x = decoding::coordinate::<C>(x, "x")?;
 

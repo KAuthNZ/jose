@@ -4,6 +4,10 @@ use super::super::KeyErrors;
 
 use super::super::material::RsaKeyErrors;
 
+use super::super::material::EcCurveErrors;
+
+use super::super::material::Ed25519Errors;
+
 /// Why a key was not generated.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GenerateErrors {
@@ -19,6 +23,13 @@ pub enum GenerateErrors {
     /// The RSA backend generated a key the rules of a read one refuse. Refused rather than
     /// assumed to pass.
     Rsa(RsaKeyErrors),
+
+    /// A key of P-256, P-384 or P-521 generated that the rules of a read one refuse. Refused
+    /// rather than assumed to pass.
+    Ec(EcCurveErrors),
+
+    /// An Ed25519 key generated that the rules of a read one refuse, the same.
+    Ed25519(Ed25519Errors),
 }
 
 impl fmt::Display for GenerateErrors {
@@ -31,6 +42,10 @@ impl fmt::Display for GenerateErrors {
             Self::RsaBackend => f.write_str("the RSA backend generated no key"),
 
             Self::Rsa(error) => error.fmt(f),
+
+            Self::Ec(error) => error.fmt(f),
+
+            Self::Ed25519(error) => error.fmt(f),
         }
     }
 }
@@ -46,5 +61,17 @@ impl From<KeyErrors> for GenerateErrors {
 impl From<RsaKeyErrors> for GenerateErrors {
     fn from(error: RsaKeyErrors) -> Self {
         Self::Rsa(error)
+    }
+}
+
+impl From<EcCurveErrors> for GenerateErrors {
+    fn from(error: EcCurveErrors) -> Self {
+        Self::Ec(error)
+    }
+}
+
+impl From<Ed25519Errors> for GenerateErrors {
+    fn from(error: Ed25519Errors) -> Self {
+        Self::Ed25519(error)
     }
 }

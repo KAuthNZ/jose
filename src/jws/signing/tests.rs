@@ -48,9 +48,13 @@ use crate::key::Private;
 
 use super::signer::Signer;
 
+use crate::jws::Verifier;
+
 use elliptic_curve::SecretKey;
 
 use rsa::traits::SignatureScheme;
+
+use crate::key::material::PublicSide;
 
 use crate::key::material::RsaPrivateKey;
 
@@ -71,22 +75,45 @@ fn padded(hex: &str, bytes: usize) -> Vec<u8> {
     unhex(&format!("{hex:0>width$}", width = bytes * 2))
 }
 
-/// Each `(message, r, s)` signed by `key`, compared with `R‖S`, `width` bytes each.
-fn signs_as_rfc_6979<S>(key: &S, width: usize, vectors: [(&str, &str, &str); 2])
+/// Each `(message, r, s)`, `R‖S` `width` bytes each, verified by `public`, and what `key` signs:
+/// with RustCrypto, whose `k` is the one of RFC 6979, that very `R‖S`; with aws-lc, whose `k` is
+/// drawn at random, a signature that verifies and is another each time.
+fn signs_as_rfc_6979<S, V>(key: &S, public: &V, width: usize, vectors: [(&str, &str, &str); 2])
 where
     S: Signer,
+    V: Verifier,
 {
     for (message, r, s) in vectors {
         let expected = [padded(r, width), padded(s, width)].concat();
 
+        assert_eq!(
+            public.verify(message.as_bytes(), &expected),
+            Ok(()),
+            "{message}"
+        );
+
+        #[cfg(feature = "rust_crypto")]
         assert_eq!(key.sign(message.as_bytes()), Ok(expected), "{message}");
+
+        #[cfg(feature = "aws-lc-rs")]
+        {
+            let signed = key.sign(message.as_bytes()).unwrap();
+
+            assert_eq!(
+                public.verify(message.as_bytes(), &signed),
+                Ok(()),
+                "{message}"
+            );
+
+            assert_ne!(key.sign(message.as_bytes()), Ok(signed), "{message}");
+        }
     }
 }
 
 pub(super) fn ed25519(seed: &[u8]) -> Key<Private<Ed25519>> {
     let seed: [u8; 32] = seed.try_into().unwrap();
 
-    Key::from_held(Ed25519PrivateKey::from_seed(&seed))
+    Key::from_held(Ed25519PrivateKey::from_seed(&seed).unwrap())
 }
 
 #[test]
@@ -137,16 +164,20 @@ fn ed25519_signs_the_jws_of_rfc_8037_appendix_a_4() {
 /// RFC 6979 A.2.5, with SHA-256: the hash JWA pairs with P-256.
 #[test]
 fn es256_signs_as_rfc_6979_appendix_a_2_5_says() {
-    let key: Key<Private<Es256>> = Key::from_held(EcCurvePrivateKey::from_secret(
-        SecretKey::from_slice(&padded(
-            "C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721",
-            32,
-        ))
+    let key: Key<Private<Es256>> = Key::from_held(
+        EcCurvePrivateKey::from_secret(
+            SecretKey::from_slice(&padded(
+                "C9AFA9D845BA75166B5C215767B1D6934E50C3DB36E89B127B8A622B120F6721",
+                32,
+            ))
+            .unwrap(),
+        )
         .unwrap(),
-    ));
+    );
 
     signs_as_rfc_6979(
         &key,
+        &key.public(),
         32,
         [
             (
@@ -172,10 +203,12 @@ fn es384_signs_as_rfc_6979_appendix_a_2_6_says() {
             48,
         ))
         .unwrap(),
-    ));
+    )
+    .unwrap());
 
     signs_as_rfc_6979(
         &key,
+        &key.public(),
         48,
         [
             (
@@ -202,10 +235,12 @@ fn es512_signs_as_rfc_6979_appendix_a_2_7_says() {
             66,
         ))
         .unwrap(),
-    ));
+    )
+    .unwrap());
 
     signs_as_rfc_6979(
         &key,
+        &key.public(),
         66,
         [
             (
@@ -318,8 +353,8 @@ where
     S: SignatureScheme,
 {
     rfc_7515_a_2()
-        .private_key()
-        .to_public_key()
+        .public()
+        .public_key()
         .verify(padding, hashed, signature)
         .is_ok()
 }

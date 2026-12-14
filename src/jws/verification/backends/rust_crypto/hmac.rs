@@ -1,14 +1,12 @@
 use hmac::Hmac;
 
-use hmac::Mac as _;
-
-use hmac::KeyInit as _;
-
 use sha2::Sha256;
 
 use sha2::Sha384;
 
 use sha2::Sha512;
+
+use hmac::Mac as _;
 
 use crate::key::Key;
 
@@ -18,13 +16,15 @@ use crate::jwa::Hs384;
 
 use crate::jwa::Hs512;
 
+use hmac::KeyInit as _;
+
 use crate::key::Secret;
 
-use super::sealed::Sealed;
+use crate::jws::Verifier;
 
-use super::verifier::Verifier;
+use crate::jws::VerifierErrors;
 
-use super::verifier_errors::VerifierErrors;
+use crate::jws::verification::sealed::Sealed;
 
 /// HMAC with SHA-256 (RFC 7518 §3.2): the 32 bytes made again and compared in constant time, all
 /// of them. A tag cut short is refused by its length, never compared by its first bytes.

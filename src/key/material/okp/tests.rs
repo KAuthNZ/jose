@@ -84,7 +84,7 @@ fn the_key_pair_of_rfc_8037_is_read() {
 #[test]
 fn a_key_from_its_seed_is_the_key_read_with_its_public_key() {
     assert_eq!(
-        Ed25519PrivateKey::from_seed(&d()).public(),
+        Ed25519PrivateKey::from_seed(&d()).unwrap().public(),
         Ed25519PrivateKey::from_bytes(&x(), &d()).unwrap().public()
     );
 }

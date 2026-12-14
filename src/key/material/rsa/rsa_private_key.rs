@@ -24,12 +24,29 @@ use super::rsa_public_key::RsaPublicKey;
 
 use super::rsa_private_components::RsaPrivateComponents;
 
-/// An RSA private key, every CRT component required, each checked to be of this key. Kept as the
-/// key of the backend, which wipes it on drop.
+#[cfg(feature = "aws-lc-rs")]
+use aws_lc_rs::rsa::KeyPair;
+
+#[cfg(feature = "aws-lc-rs")]
+use aws_lc_rs::rsa::KeyPairComponents;
+
+#[cfg(feature = "aws-lc-rs")]
+use aws_lc_rs::signature::RsaPublicKeyComponents;
+
+/// An RSA private key, every CRT component required, each checked to be of this key, with its
+/// public key. Kept as the key of the backend, which wipes it on drop; with aws-lc, also as aws-lc
+/// signs with it, handed to it once.
 ///
 /// `pub` for the same reason as [`RsaPublicKey`]. Without `Debug` on purpose. Not `Clone`
 /// either: copied only by `Duplicate`, each copy wiped on drop.
-pub struct RsaPrivateKey(PrivateKey);
+pub struct RsaPrivateKey {
+    key: PrivateKey,
+
+    public: RsaPublicKey,
+
+    #[cfg(feature = "aws-lc-rs")]
+    aws_lc: KeyPair,
+}
 
 impl RsaPrivateKey {
     /// The backend checks `d < n`, `n = p·q` with distinct primes and `d·e ≡ 1` modulo `p − 1`
@@ -81,7 +98,7 @@ impl RsaPrivateKey {
             & int(components.qi)?.ct_eq(&*expected_qi);
 
         if matches.to_bool() {
-            Ok(Self(key))
+            Self::new(key, public)
         } else {
             Err(RsaKeyErrors::KeyMismatch)
         }
@@ -94,18 +111,69 @@ impl RsaPrivateKey {
 
         key_rules::public_exponent(&key.e_bytes())?;
 
-        Ok(Self(key))
+        let public = RsaPublicKey::from_backend(key.to_public_key())?;
+
+        Self::new(key, public)
+    }
+
+    fn new(key: PrivateKey, public: RsaPublicKey) -> Result<Self, RsaKeyErrors> {
+        #[cfg(feature = "aws-lc-rs")]
+        let aws_lc = Self::aws_lc_of(&key, &public)?;
+
+        Ok(Self {
+            key,
+            public,
+
+            #[cfg(feature = "aws-lc-rs")]
+            aws_lc,
+        })
+    }
+
+    /// The key handed to aws-lc as its components, each a big-endian integer wiped on drop.
+    /// aws-lc checks them again, `n = p·q`, `d` and the CRT values of `e`: what it refuses is
+    /// components that are not one key.
+    #[cfg(feature = "aws-lc-rs")]
+    fn aws_lc_of(key: &PrivateKey, public: &RsaPublicKey) -> Result<KeyPair, RsaKeyErrors> {
+        let [p, q] = key.primes() else {
+            return Err(RsaKeyErrors::KeyMismatch);
+        };
+
+        let crt =
+            |value: Option<&BoxedUint>| value.map(Self::minimal).ok_or(RsaKeyErrors::KeyMismatch);
+
+        let qi = key.qinv().map(|qinv| Zeroizing::new(qinv.retrieve()));
+
+        let (n, e) = (public.n(), public.e());
+
+        let (d, p, q) = (
+            Self::minimal(key.d()),
+            Self::minimal(p.as_ref()),
+            Self::minimal(q.as_ref()),
+        );
+
+        let (dp, dq, qi) = (crt(key.dp())?, crt(key.dq())?, crt(qi.as_deref())?);
+
+        KeyPair::from_components(&KeyPairComponents {
+            public_key: RsaPublicKeyComponents { n: &*n, e: &*e },
+            d: d.as_slice(),
+            p: p.as_slice(),
+            q: q.as_slice(),
+            dP: dp.as_slice(),
+            dQ: dq.as_slice(),
+            qInv: qi.as_slice(),
+        })
+        .map_err(|_| RsaKeyErrors::KeyMismatch)
     }
 
     /// The private exponent (RFC 7518 §6.3.2.1).
     pub(crate) fn d(&self) -> Zeroizing<Vec<u8>> {
-        Self::minimal(self.0.d())
+        Self::minimal(self.key.d())
     }
 
     /// The first prime factor (RFC 7518 §6.3.2.2), only of a key of two: with more, `p` and `q`
     /// alone are not the key (§6.3.2.7).
     pub(crate) fn p(&self) -> Option<Zeroizing<Vec<u8>>> {
-        match self.0.primes() {
+        match self.key.primes() {
             [p, _] => Some(Self::minimal(p.as_ref())),
             _ => None,
         }
@@ -113,7 +181,7 @@ impl RsaPrivateKey {
 
     /// The second prime factor (RFC 7518 §6.3.2.3), the same.
     pub(crate) fn q(&self) -> Option<Zeroizing<Vec<u8>>> {
-        match self.0.primes() {
+        match self.key.primes() {
             [_, q] => Some(Self::minimal(q.as_ref())),
             _ => None,
         }
@@ -121,25 +189,32 @@ impl RsaPrivateKey {
 
     /// The first factor CRT exponent (RFC 7518 §6.3.2.4).
     pub(crate) fn dp(&self) -> Option<Zeroizing<Vec<u8>>> {
-        self.0.dp().map(Self::minimal)
+        self.key.dp().map(Self::minimal)
     }
 
     /// The second factor CRT exponent (RFC 7518 §6.3.2.5).
     pub(crate) fn dq(&self) -> Option<Zeroizing<Vec<u8>>> {
-        self.0.dq().map(Self::minimal)
+        self.key.dq().map(Self::minimal)
     }
 
     /// The first CRT coefficient (RFC 7518 §6.3.2.6).
     pub(crate) fn qi(&self) -> Option<Zeroizing<Vec<u8>>> {
         // The one kept by the backend, not `crt_coefficient`, which indexes the primes.
-        self.0
+        self.key
             .qinv()
             .map(|qinv| Self::minimal(&Zeroizing::new(qinv.retrieve())))
     }
 
     /// The key of the backend, for whoever signs with it: this type only keeps it valid.
+    #[cfg(feature = "rust_crypto")]
     pub(crate) fn private_key(&self) -> &PrivateKey {
-        &self.0
+        &self.key
+    }
+
+    /// The key as aws-lc signs with it, for whoever signs with it.
+    #[cfg(feature = "aws-lc-rs")]
+    pub(crate) fn aws_lc(&self) -> &KeyPair {
+        &self.aws_lc
     }
 
     /// A secret integer as a Base64urlUInt (RFC 7518 §2): big endian, in the fewest octets, zero as
@@ -159,7 +234,13 @@ impl RsaPrivateKey {
 
 impl Duplicate for RsaPrivateKey {
     fn duplicate(&self) -> Self {
-        Self(self.0.clone())
+        Self {
+            key: self.key.clone(),
+            public: self.public.clone(),
+
+            #[cfg(feature = "aws-lc-rs")]
+            aws_lc: self.aws_lc.clone(),
+        }
     }
 }
 
@@ -168,6 +249,6 @@ impl PublicSide for RsaPrivateKey {
     type Public = RsaPublicKey;
 
     fn public(&self) -> RsaPublicKey {
-        RsaPublicKey::from_backend(self.0.to_public_key())
+        self.public.clone()
     }
 }

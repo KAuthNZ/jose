@@ -4,13 +4,19 @@ use super::errors::OctKeyErrors;
 
 use super::super::duplicate::Duplicate;
 
+#[cfg(feature = "aws-lc-rs")]
+use super::aws_lc_hmac_keys::HmacKeys;
+
 /// A symmetric secret: any bytes but none are a key; whether they are enough for an algorithm is
-/// judged with the algorithm.
+/// judged with the algorithm. With aws-lc, also kept keyed into HMAC once for each hash.
 ///
 /// Without `Debug` on purpose: the secret is never printed. Not `Clone` either: copied only by
 /// `Duplicate`, each copy wiped on drop.
 pub struct OctSecretKey {
     k: Zeroizing<Vec<u8>>,
+
+    #[cfg(feature = "aws-lc-rs")]
+    keyed: HmacKeys,
 }
 
 impl OctSecretKey {
@@ -20,17 +26,32 @@ impl OctSecretKey {
             return Err(OctKeyErrors::Empty);
         }
 
-        Ok(Self { k })
+        Ok(Self::new(k))
     }
 
     /// A secret of random bytes, generated for an algorithm that takes its size.
     pub(crate) fn generated(k: Zeroizing<Vec<u8>>) -> Self {
-        Self { k }
+        Self::new(k)
+    }
+
+    fn new(k: Zeroizing<Vec<u8>>) -> Self {
+        Self {
+            #[cfg(feature = "aws-lc-rs")]
+            keyed: HmacKeys::new(&k),
+
+            k,
+        }
     }
 
     /// For the MAC it keys; the bytes stay in this buffer, wiped on drop.
     pub(crate) fn secret(&self) -> &[u8] {
         &self.k
+    }
+
+    /// The secret keyed into HMAC by aws-lc, for whoever makes a MAC with it.
+    #[cfg(feature = "aws-lc-rs")]
+    pub(crate) fn keyed(&self) -> &HmacKeys {
+        &self.keyed
     }
 
     /// In bytes.
@@ -41,6 +62,11 @@ impl OctSecretKey {
 
 impl Duplicate for OctSecretKey {
     fn duplicate(&self) -> Self {
-        Self { k: self.k.clone() }
+        Self {
+            k: self.k.clone(),
+
+            #[cfg(feature = "aws-lc-rs")]
+            keyed: self.keyed.clone(),
+        }
     }
 }

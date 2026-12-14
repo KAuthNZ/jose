@@ -1,18 +1,16 @@
 use rsa::Pss;
 
-use rsa::Pkcs1v15Sign;
-
-use rsa::traits::SignatureScheme;
-
 use sha2::Sha256;
 
 use sha2::Sha384;
 
 use sha2::Sha512;
 
-use sha2::Digest as _;
-
 use crate::key::Key;
+
+use rsa::Pkcs1v15Sign;
+
+use sha2::Digest as _;
 
 use crate::jwa::Rs256;
 
@@ -28,13 +26,15 @@ use crate::jwa::Ps512;
 
 use crate::key::Public;
 
-use super::sealed::Sealed;
+use crate::jws::Verifier;
 
-use super::verifier::Verifier;
+use crate::jws::VerifierErrors;
+
+use rsa::traits::SignatureScheme;
 
 use crate::key::material::RsaPublicKey;
 
-use super::verifier_errors::VerifierErrors;
+use crate::jws::verification::sealed::Sealed;
 
 /// `signature` over `hashed`, padded by `padding`. The backend refuses a signature not exactly as
 /// long as `n` (RFC 8017 §8.1.2 and §8.2.2, step 1) and an integer not below `n` (§5.2.2, step 1):

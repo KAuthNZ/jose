@@ -1,19 +1,13 @@
-mod rsa;
-
-mod hmac;
-
 mod mode;
-
-mod ecdsa;
 
 mod signer;
 
 #[cfg(feature = "ml-dsa")]
 mod ml_dsa;
 
-mod ed25519;
-
 mod compact;
+
+mod backends;
 
 mod header_json;
 

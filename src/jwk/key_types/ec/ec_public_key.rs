@@ -4,8 +4,6 @@ use p384::NistP384;
 
 use p521::NistP521;
 
-use elliptic_curve::CurveArithmetic;
-
 use crate::jwa::Curve;
 
 use super::decoding;
@@ -17,6 +15,8 @@ use super::errors::EcErrors;
 use crate::jwk::key_types::Publishes;
 
 use crate::jwk::key_types::PublicMembers;
+
+use crate::key::material::NamedCurve;
 
 use crate::key::material::EcCurvePublicKey;
 
@@ -60,7 +60,7 @@ impl EcPublicKey {
 /// `x` and `y` as they came in the JWK, as a point of `C`.
 fn on_curve<C>(x: &str, y: &str) -> Result<EcCurvePublicKey<C>, ClassificationErrors>
 where
-    C: CurveArithmetic,
+    C: NamedCurve,
 {
     let x = decoding::coordinate::<C>(x, "x")?;
 

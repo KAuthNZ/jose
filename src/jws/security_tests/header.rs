@@ -39,9 +39,7 @@ const ATTACKER_JWK: &str = r#"{"kty":"EC","crv":"P-256","x":"gI0GAILBdu7T53akrFm
 fn attacker() -> Key<Private<Es256>> {
     let d = base64url::decode("0_NxaRPUMQoAJt50Gz8YiTr8gRTwyEaCumd-MToTmIo").unwrap();
 
-    Key::from_held(EcCurvePrivateKey::from_secret(
-        SecretKey::from_slice(&d).unwrap(),
-    ))
+    Key::from_held(EcCurvePrivateKey::from_secret(SecretKey::from_slice(&d).unwrap()).unwrap())
 }
 
 /// `header` as written, signed with the secret of RFC 7515 A.1 over the payload `x`.

@@ -1,20 +1,18 @@
 use rsa::Pss;
 
-use rsa::Pkcs1v15Sign;
-
-use rsa::traits::SignatureScheme;
-
 use sha2::Sha256;
 
 use sha2::Sha384;
 
 use sha2::Sha512;
 
+use crate::key::Key;
+
+use rsa::Pkcs1v15Sign;
+
 use sha2::Digest as _;
 
 use getrandom::SysRng;
-
-use crate::key::Key;
 
 use crate::jwa::Rs256;
 
@@ -28,13 +26,15 @@ use crate::jwa::Ps384;
 
 use crate::jwa::Ps512;
 
+use crate::jws::Signer;
+
 use crate::key::Private;
 
+use crate::jws::SignerErrors;
+
+use rsa::traits::SignatureScheme;
+
 use crate::key::material::RsaPrivateKey;
-
-use super::signer::Signer;
-
-use super::signer_errors::SignerErrors;
 
 /// The private operation over `hashed`, padded by `padding`, blinded with randomness from the
 /// operating system: for PKCS#1 v1.5 the backend blinds only when it is given some.
