@@ -42,11 +42,7 @@ impl SignedParts {
         let header = encode(header_json(alg, jwk, payload.b64(), header)?.as_bytes());
 
         // JWS Signing Input (RFC 7515 §5.1, RFC 7797 §3).
-        let mut input = header.as_bytes().to_vec();
-
-        input.push(b'.');
-
-        input.extend_from_slice(payload.as_bytes());
+        let input = [header.as_bytes(), payload.as_bytes()].join(&b'.');
 
         let signature = key.sign(&input)?;
 

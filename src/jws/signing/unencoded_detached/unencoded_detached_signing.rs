@@ -37,6 +37,6 @@ impl UnencodedDetachedSigning {
             None,
         )?;
 
-        Ok(format!("{}..{}", signed.header, signed.signature))
+        Ok([signed.header.as_str(), &signed.signature].join(".."))
     }
 }

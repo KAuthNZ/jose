@@ -103,6 +103,6 @@ impl CompactSigning {
 
         let signed = SignedParts::sign(&self.header, SignedPayload::Base64Url(&payload), key, jwk)?;
 
-        Ok(format!("{}.{payload}.{}", signed.header, signed.signature))
+        Ok([signed.header.as_str(), &payload, &signed.signature].join("."))
     }
 }
