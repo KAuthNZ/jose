@@ -10,10 +10,17 @@ use super::sealed::Sealed;
 
 use super::verifier::Verifier;
 
+use ed25519_dalek::Verifier as _;
+
+use super::constants::SMALL_ORDER;
+
 use super::verifier_errors::VerifierErrors;
 
-/// Strict: besides an `S` not below the order of the group (RFC 8032 §5.1.7), an `R` of small
-/// order is refused, so a signature can't be bent into another one that also verifies.
+/// Strict as the backend's `verify_strict`, without decompressing `R`: an `S` not below the order
+/// of the group is refused (RFC 8032 §5.1.7), `R` is compared byte for byte with the canonical one
+/// the equation gives, and an `R` of small order is refused by its encoding. With a key of the
+/// subgroup of prime order, as every key read here is, the identity is the only one of them the
+/// equation takes, and only the holder of the key can sign with it.
 impl Verifier for Key<Public<Ed25519>> {
     type Alg = Ed25519;
 
@@ -21,9 +28,13 @@ impl Verifier for Key<Public<Ed25519>> {
         let signature =
             Signature::from_slice(signature).map_err(|_| VerifierErrors::InvalidSignature)?;
 
+        if SMALL_ORDER.contains(signature.r_bytes()) {
+            return Err(VerifierErrors::InvalidSignature);
+        }
+
         self.held()
             .verifying_key()
-            .verify_strict(signing_input, &signature)
+            .verify(signing_input, &signature)
             .map_err(|_| VerifierErrors::InvalidSignature)
     }
 }

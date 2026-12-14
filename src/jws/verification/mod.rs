@@ -21,6 +21,8 @@ mod verifier;
 
 mod verified;
 
+mod constants;
+
 mod jose_header;
 
 mod jws_payload;
