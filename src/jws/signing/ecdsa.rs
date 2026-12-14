@@ -20,10 +20,11 @@ impl Signer for Key<Private<Es256>> {
     type Alg = Es256;
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
-        let signature: p256::ecdsa::Signature =
-            p256::ecdsa::SigningKey::from(self.held().secret_key())
-                .try_sign(signing_input)
-                .map_err(|_| SignerErrors::Backend)?;
+        let signature: p256::ecdsa::Signature = self
+            .held()
+            .signing_key()
+            .try_sign(signing_input)
+            .map_err(|_| SignerErrors::Backend)?;
 
         Ok(signature.to_bytes().to_vec())
     }
@@ -34,10 +35,11 @@ impl Signer for Key<Private<Es384>> {
     type Alg = Es384;
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
-        let signature: p384::ecdsa::Signature =
-            p384::ecdsa::SigningKey::from(self.held().secret_key())
-                .try_sign(signing_input)
-                .map_err(|_| SignerErrors::Backend)?;
+        let signature: p384::ecdsa::Signature = self
+            .held()
+            .signing_key()
+            .try_sign(signing_input)
+            .map_err(|_| SignerErrors::Backend)?;
 
         Ok(signature.to_bytes().to_vec())
     }
@@ -49,10 +51,11 @@ impl Signer for Key<Private<Es512>> {
     type Alg = Es512;
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
-        let signature: p521::ecdsa::Signature =
-            p521::ecdsa::SigningKey::from(self.held().secret_key())
-                .try_sign(signing_input)
-                .map_err(|_| SignerErrors::Backend)?;
+        let signature: p521::ecdsa::Signature = self
+            .held()
+            .signing_key()
+            .try_sign(signing_input)
+            .map_err(|_| SignerErrors::Backend)?;
 
         Ok(signature.to_bytes().to_vec())
     }

@@ -6,6 +6,8 @@ use p521::NistP521;
 
 use getrandom::SysRng;
 
+use ecdsa::EcdsaCurve;
+
 use elliptic_curve::Generate;
 
 use elliptic_curve::SecretKey;
@@ -49,7 +51,7 @@ impl Generates for Private<Es512> {
 /// A scalar the backend draws below the order of `C`, from the randomness of the system.
 fn on_curve<C>() -> Result<EcCurvePrivateKey<C>, GenerateErrors>
 where
-    C: CurveArithmetic,
+    C: EcdsaCurve + CurveArithmetic,
 {
     let d = SecretKey::<C>::try_generate_from_rng(&mut SysRng).map_err(|_| GenerateErrors::Rng)?;
 

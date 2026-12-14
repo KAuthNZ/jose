@@ -1,3 +1,7 @@
+use ecdsa::SigningKey;
+
+use ecdsa::EcdsaCurve;
+
 use zeroize::Zeroizing;
 
 use elliptic_curve::PublicKey;
@@ -16,24 +20,22 @@ use super::super::public_side::PublicSide;
 
 use super::ec_curve_public_key::EcCurvePublicKey;
 
-/// A private key of curve `C` with its public key, `public` checked to be the one of `d`: what a
-/// key bound to the algorithm of `C` signs with. Both share `C`, so they can't be of different
-/// curves.
+/// A private key of curve `C` as the backend signs with it: `d` with its public key, computed once
+/// when the key is made and checked to be the one it came with. Both share `C`, so they can't be
+/// of different curves.
 ///
 /// `pub` for the same reason as [`EcCurvePublicKey`]. Without `Debug` on purpose: `d` is never
 /// printed. Not `Clone` either: copied only by `Duplicate`, each copy wiped on drop.
 pub struct EcCurvePrivateKey<C>
 where
-    C: CurveArithmetic,
+    C: EcdsaCurve + CurveArithmetic,
 {
-    d: SecretKey<C>,
-
-    public: PublicKey<C>,
+    signing: SigningKey<C>,
 }
 
 impl<C> EcCurvePrivateKey<C>
 where
-    C: CurveArithmetic,
+    C: EcdsaCurve + CurveArithmetic,
 {
     /// A scalar with the point it came with, refused unless the scalar is from 1 to the order
     /// minus 1, the point is on the curve, and the point is the public key of the scalar.
@@ -57,30 +59,29 @@ where
 
     /// A key from a secret the backend generated: its public key derived from it.
     pub(crate) fn from_secret(d: SecretKey<C>) -> Self {
-        let public = d.public_key();
-
-        Self { d, public }
+        Self {
+            signing: SigningKey::from(&d),
+        }
     }
 
     /// The scalar, the full size of the field (RFC 7518 §6.2.2.1), wiped on drop.
     pub(crate) fn d(&self) -> Zeroizing<FieldBytes<C>> {
-        Zeroizing::new(self.d.to_bytes())
+        Zeroizing::new(self.signing.to_bytes())
     }
 
     /// The key of the backend, for whoever signs with it: this type only keeps it valid.
-    pub(crate) fn secret_key(&self) -> &SecretKey<C> {
-        &self.d
+    pub(crate) fn signing_key(&self) -> &SigningKey<C> {
+        &self.signing
     }
 }
 
 impl<C> Duplicate for EcCurvePrivateKey<C>
 where
-    C: CurveArithmetic,
+    C: EcdsaCurve + CurveArithmetic,
 {
     fn duplicate(&self) -> Self {
         Self {
-            d: self.d.clone(),
-            public: self.public,
+            signing: self.signing.clone(),
         }
     }
 }
@@ -88,11 +89,11 @@ where
 /// The same key without `d`.
 impl<C> PublicSide for EcCurvePrivateKey<C>
 where
-    C: CurveArithmetic,
+    C: EcdsaCurve + CurveArithmetic,
 {
     type Public = EcCurvePublicKey<C>;
 
     fn public(&self) -> EcCurvePublicKey<C> {
-        EcCurvePublicKey::from_backend(self.public)
+        EcCurvePublicKey::from_backend(PublicKey::from(self.signing.verifying_key()))
     }
 }

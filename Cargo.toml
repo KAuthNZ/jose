@@ -70,6 +70,13 @@ version = "0.14.0"
 default-features = false
 features = ["ecdsa", "precomputed-tables", "std"]
 
+# The signing key of the three curves as the backend keeps it, `d` with its public key: computed
+# once when the key is made, not again on every signature.
+[dependencies.ecdsa]
+version = "0.17.1"
+default-features = false
+features = ["algorithm"]
+
 # The coordinates of the three curves, read and written through one generic path.
 [dependencies.elliptic-curve]
 version = "0.14.3"
