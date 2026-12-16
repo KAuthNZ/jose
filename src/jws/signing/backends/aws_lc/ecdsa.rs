@@ -20,8 +20,12 @@ use crate::jwa::TypedSigningAlgorithm;
 
 use aws_lc_rs::signature::EcdsaKeyPair;
 
-/// `R‖S` as aws-lc signs it, each the size of the field. aws-lc draws `k` at random, mixed with a
-/// hash of `d` and the input, so the same input gives another signature each time.
+/// `R‖S` as aws-lc signs it, each the size of the field. Not the `k` of RFC 6979: aws-lc draws it
+/// from its generator with a SHA-512 of `d` and the digest as additional input, so the same input
+/// gives another signature each time, and a generator that fails still gives a `k` that depends on
+/// `d` and the input. aws-lc lets `k` be chosen only through a function meant for tests, and RFC
+/// 8725bis §3.2 asks for RFC 6979 "unless this is not reasonably implementable". The generator
+/// given here is never used: aws-lc-rs takes it only to keep the signature of ring.
 fn sign_with(key: &EcdsaKeyPair, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
     key.sign(&SystemRandom::new(), signing_input)
         .map(|signature| signature.as_ref().to_vec())
