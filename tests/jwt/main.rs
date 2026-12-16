@@ -5,6 +5,8 @@
 
 mod claims;
 
+mod format;
+
 mod support;
 
 mod audience;

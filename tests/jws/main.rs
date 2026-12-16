@@ -8,6 +8,8 @@ mod token;
 
 mod header;
 
+mod format;
+
 mod support;
 
 mod ed25519;

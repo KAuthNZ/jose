@@ -535,3 +535,17 @@ fn a_registered_name_is_never_signed_as_a_parameter_of_your_own() -> Result<(), 
 
     Ok(())
 }
+
+/// RFC 8725bis §2.10 and §3.13: `p2c` and `p2s` belong to PBES2 in a JWE (RFC 7518 §4.8.1) and mean
+/// nothing in a JWS. The largest count is only data: no hash is iterated, and the token verifies.
+#[test]
+fn pbes2_members_in_a_jws_are_data_and_nothing_is_iterated() -> Result<(), Box<dyn Error>> {
+    let jws = verified(&forged(
+        r#"{"alg":"HS256","p2c":4294967295,"p2s":"AAAAAAAAAAAAAAAAAAAAAA"}"#,
+    )?)?
+    .ok_or("verifies")?;
+
+    assert_eq!(jws.header().extra().len(), 2);
+
+    Ok(())
+}

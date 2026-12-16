@@ -5,6 +5,8 @@ use std::error::Error;
 
 use super::support::refused;
 
+use super::support::refused_bytes;
+
 use kauthnz_jose::jwt::IssErrors;
 
 use kauthnz_jose::jwt::ClaimsReadErrors;
@@ -71,6 +73,58 @@ fn a_name_written_twice_is_refused_at_any_depth() -> Result<(), Box<dyn Error>> 
             refused(claims)?,
             Some(ClaimsReadErrors::DuplicateClaims),
             "{claims}"
+        );
+    }
+
+    Ok(())
+}
+
+/// RFC 8725bis §2.6 and §3.7: older JSON allowed UTF-16 and UTF-32, and one claims set could be
+/// read two ways. Only UTF-8 is read, and without a byte order mark, as the header is.
+#[test]
+fn a_claims_set_not_in_utf8_is_refused() -> Result<(), Box<dyn Error>> {
+    let text = r#"{"iss":"https://as.example"}"#;
+
+    let utf16_le: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+
+    let utf16_be: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+
+    let utf32_le: Vec<u8> = text
+        .chars()
+        .flat_map(|c| u32::from(c).to_le_bytes())
+        .collect();
+
+    let utf32_be: Vec<u8> = text
+        .chars()
+        .flat_map(|c| u32::from(c).to_be_bytes())
+        .collect();
+
+    for (name, payload) in [
+        (
+            "UTF-8 with BOM",
+            [&[0xef, 0xbb, 0xbf][..], text.as_bytes()].concat(),
+        ),
+        ("UTF-16 LE", utf16_le.clone()),
+        ("UTF-16 BE", utf16_be.clone()),
+        ("UTF-32 LE", utf32_le.clone()),
+        ("UTF-32 BE", utf32_be),
+        (
+            "UTF-16 LE with BOM",
+            [&[0xff, 0xfe][..], &utf16_le].concat(),
+        ),
+        (
+            "UTF-16 BE with BOM",
+            [&[0xfe, 0xff][..], &utf16_be].concat(),
+        ),
+        (
+            "UTF-32 LE with BOM",
+            [&[0xff, 0xfe, 0, 0][..], &utf32_le].concat(),
+        ),
+    ] {
+        assert_eq!(
+            refused_bytes(&payload)?,
+            Some(ClaimsReadErrors::NotJson),
+            "{name}"
         );
     }
 
