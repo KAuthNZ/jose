@@ -24,6 +24,10 @@ use crate::jws::Verifier;
 
 use elliptic_curve::SecretKey;
 
+use crate::jws::CompactErrors;
+
+use crate::jws::VerificationErrors;
+
 use crate::key::material::RsaPrivateKey;
 
 use crate::key::material::Ed25519PrivateKey;
@@ -161,6 +165,84 @@ impl Mode {
             Self::UnencodedDetached => signer.unencoded_detached().payload(PAYLOAD).sign(key),
         }
         .unwrap()
+    }
+
+    /// The header of a token of this mode that says `alg`: with `b64` false, listed in `crit`, in
+    /// the mode whose payload is not encoded (RFC 7797 §3, §6).
+    pub(super) fn header(self, alg: &str) -> String {
+        match self {
+            Self::Compact | Self::CompactDetached => format!(r#"{{"alg":"{alg}"}}"#),
+
+            Self::UnencodedDetached => {
+                format!(r#"{{"alg":"{alg}","b64":false,"crit":["b64"]}}"#)
+            }
+        }
+    }
+
+    /// A token of this mode whose header says `alg`, its signature what `sign` makes of the signing
+    /// input of [`PAYLOAD`]: what an attacker forges, with any key or secret of theirs.
+    pub(super) fn forged<F>(self, alg: &str, sign: F) -> String
+    where
+        F: FnOnce(&[u8]) -> Vec<u8>,
+    {
+        let header = base64url::encode(self.header(alg).as_bytes());
+
+        let payload = base64url::encode(PAYLOAD);
+
+        // RFC 7515 §5.1, and RFC 7797 §3 for the payload not encoded.
+        let input = match self {
+            Self::Compact | Self::CompactDetached => format!("{header}.{payload}").into_bytes(),
+
+            Self::UnencodedDetached => [header.as_bytes(), b".", PAYLOAD].concat(),
+        };
+
+        let signature = base64url::encode(&sign(&input));
+
+        match self {
+            Self::Compact => format!("{header}.{payload}.{signature}"),
+
+            Self::CompactDetached | Self::UnencodedDetached => format!("{header}..{signature}"),
+        }
+    }
+
+    /// Read in this mode, [`PAYLOAD`] given apart in the modes that take it apart, then verified
+    /// with `key`: why it is refused, if it is.
+    pub(super) fn refusal<V>(self, token: &str, key: &V) -> Option<VerificationErrors>
+    where
+        V: Verifier,
+    {
+        let verifier = Jws::verifier(token);
+
+        match self {
+            Self::Compact => verifier.compact().unwrap().verify(key).err(),
+
+            Self::CompactDetached => verifier
+                .compact_detached()
+                .unwrap()
+                .payload(PAYLOAD)
+                .verify(key)
+                .err(),
+
+            Self::UnencodedDetached => verifier
+                .unencoded_detached()
+                .unwrap()
+                .payload(PAYLOAD)
+                .verify(key)
+                .err(),
+        }
+    }
+
+    /// What the reader of this mode refuses, before any key.
+    pub(super) fn read_error(self, token: &str) -> Option<CompactErrors> {
+        let verifier = Jws::verifier(token);
+
+        match self {
+            Self::Compact => verifier.compact().err(),
+
+            Self::CompactDetached => verifier.compact_detached().err(),
+
+            Self::UnencodedDetached => verifier.unencoded_detached().err(),
+        }
     }
 
     /// [`PAYLOAD`] given apart in the modes that take it apart.

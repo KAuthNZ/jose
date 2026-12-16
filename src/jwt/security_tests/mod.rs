@@ -5,6 +5,8 @@
 
 mod claims;
 
+mod confusion;
+
 mod expectations;
 
 mod support;

@@ -2,13 +2,19 @@ use crate::jws::Jws;
 
 use crate::key::Key;
 
+use crate::jwt::Jwt;
+
 use crate::base64url;
 
 use crate::jwa::Es256;
 
 use crate::key::Private;
 
+use crate::jws::Signer;
+
 use crate::jws::AlgErrors;
+
+use super::support::Mode;
 
 use super::support::forge;
 
@@ -18,15 +24,23 @@ use super::support::hs256;
 
 use crate::jws::VerifiedJws;
 
+use super::support::PAYLOAD;
+
 use crate::jws::CompactErrors;
 
 use elliptic_curve::SecretKey;
+
+use crate::jws::SigningErrors;
 
 use crate::jws::VerifierErrors;
 
 use crate::jwa::SigningAlgorithm;
 
+use crate::jwt::JwtSigningErrors;
+
 use crate::jws::VerificationErrors;
+
+use crate::header::ExtraParamErrors;
 
 use crate::jws::HeaderDecodingErrors;
 
@@ -60,8 +74,8 @@ fn verified(token: &str) -> Option<VerifiedJws> {
         .and_then(|compact| compact.verify(&hs256()).ok())
 }
 
-/// RFC 8725 §2.1: `none` is no algorithm this library knows, in any spelling, so it is refused
-/// when read, before the signature, whether there is one or not.
+/// RFC 8725 §2.1: `none` is no algorithm this library knows, in any spelling, so the reader of
+/// every mode refuses it, before the signature, whether there is one or not.
 #[test]
 fn alg_none_is_refused_in_every_spelling_and_with_or_without_signature() {
     for alg in [
@@ -76,30 +90,44 @@ fn alg_none_is_refused_in_every_spelling_and_with_or_without_signature() {
         "no\u{200b}ne",
         "",
     ] {
-        let header = format!(r#"{{"alg":"{alg}"}}"#);
+        for mode in Mode::ALL {
+            let header = base64url::encode(mode.header(alg).as_bytes());
 
-        for signature in ["", "AAAA", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"] {
-            let token = format!("{}.eA.{signature}", base64url::encode(header.as_bytes()));
+            for signature in ["", "AAAA", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"] {
+                let token = match mode {
+                    Mode::Compact => format!("{header}.eA.{signature}"),
 
-            assert_eq!(
-                read_error(&token),
-                Some(CompactErrors::Alg(AlgErrors::Unsupported)),
-                "{alg:?} {signature:?}"
-            );
+                    Mode::CompactDetached | Mode::UnencodedDetached => {
+                        format!("{header}..{signature}")
+                    }
+                };
+
+                assert_eq!(
+                    mode.read_error(&token),
+                    Some(CompactErrors::Alg(AlgErrors::Unsupported)),
+                    "{mode:?} {alg:?} {signature:?}"
+                );
+            }
         }
     }
 }
 
 /// The names of RFC 7518 §3.1, byte for byte: no other case or spelling is one of them, even
-/// signed with the right key.
+/// signed with the right key, in any mode.
 #[test]
 fn alg_is_case_sensitive() {
-    for alg in ["hs256", "Hs256", "HS256 ", "HS-256", "HS_256", "ＨＳ256"] {
-        assert_eq!(
-            read_error(&forged(&format!(r#"{{"alg":"{alg}"}}"#))),
-            Some(CompactErrors::Alg(AlgErrors::Unsupported)),
-            "{alg:?}"
-        );
+    let key = hs256();
+
+    for mode in Mode::ALL {
+        for alg in ["hs256", "Hs256", "HS256 ", "HS-256", "HS_256", "ＨＳ256"] {
+            let token = mode.forged(alg, |input| key.sign(input).unwrap());
+
+            assert_eq!(
+                mode.read_error(&token),
+                Some(CompactErrors::Alg(AlgErrors::Unsupported)),
+                "{mode:?} {alg:?}"
+            );
+        }
     }
 }
 
@@ -356,5 +384,108 @@ fn numbers_that_are_huge_do_not_panic() {
         "-0",
     ] {
         let _ = verified(&forged(&format!(r#"{{"alg":"HS256","x":{number}}}"#)));
+    }
+}
+
+/// RFC 7515 §10.12: a parameter of your own can't take a name registered for JWS (RFC 7515 §4.1),
+/// `b64` (RFC 7797 §3) or one of JWE and JWA (RFC 7516 §4.1, RFC 7518 §4.6.1, §4.7.1, §4.8.1). If
+/// it could, the header would carry two `alg`, or a `b64` or `crit` its signer never meant, and a
+/// receiver that keeps the last of a repeated name would read the one injected. Refused when
+/// signing, critical or not, in every mode and as a JWT.
+#[test]
+fn a_registered_name_is_never_signed_as_a_parameter_of_your_own() {
+    let key = hs256();
+
+    for name in [
+        "alg", "jku", "jwk", "kid", "x5u", "x5c", "x5t", "x5t#S256", "typ", "cty", "crit", "b64",
+        "enc", "zip", "epk", "apu", "apv", "iv", "tag", "p2s", "p2c",
+    ] {
+        let reserved = SigningErrors::ExtraParam(ExtraParamErrors::Reserved(name));
+
+        let jws = Jws::signer;
+
+        for (signed, how) in [
+            (
+                jws()
+                    .compact()
+                    .headers()
+                    .param(name, "none")
+                    .payload(PAYLOAD)
+                    .sign(&key),
+                "compact",
+            ),
+            (
+                jws()
+                    .compact()
+                    .headers()
+                    .critical_param(name, "none")
+                    .payload(PAYLOAD)
+                    .sign(&key),
+                "compact, critical",
+            ),
+            (
+                jws()
+                    .compact_detached()
+                    .headers()
+                    .param(name, "none")
+                    .payload(PAYLOAD)
+                    .sign(&key),
+                "compact detached",
+            ),
+            (
+                jws()
+                    .compact_detached()
+                    .headers()
+                    .critical_param(name, "none")
+                    .payload(PAYLOAD)
+                    .sign(&key),
+                "compact detached, critical",
+            ),
+            (
+                jws()
+                    .unencoded_detached()
+                    .headers()
+                    .param(name, "none")
+                    .payload(PAYLOAD)
+                    .sign(&key),
+                "unencoded detached",
+            ),
+            (
+                jws()
+                    .unencoded_detached()
+                    .headers()
+                    .critical_param(name, "none")
+                    .payload(PAYLOAD)
+                    .sign(&key),
+                "unencoded detached, critical",
+            ),
+        ] {
+            assert_eq!(signed, Err(reserved), "{name} {how}");
+        }
+
+        for (signed, how) in [
+            (
+                Jwt::signer()
+                    .headers()
+                    .param(name, "none")
+                    .claims()
+                    .sign(&key),
+                "JWT",
+            ),
+            (
+                Jwt::signer()
+                    .headers()
+                    .critical_param(name, "none")
+                    .claims()
+                    .sign(&key),
+                "JWT, critical",
+            ),
+        ] {
+            assert_eq!(
+                signed,
+                Err(JwtSigningErrors::Token(reserved)),
+                "{name} {how}"
+            );
+        }
     }
 }
