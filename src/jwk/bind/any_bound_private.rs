@@ -39,7 +39,11 @@ use crate::jwa::SigningAlgorithm;
 
 use crate::jwk::key::ExportErrors;
 
+use crate::jwk::key_types::Publishes;
+
 use crate::jwa::TypedSigningAlgorithm;
+
+use crate::jwk::key_types::PublicMembers;
 
 use super::any_bound_public::AnyBoundPublic;
 
@@ -294,6 +298,43 @@ impl AnyBoundPrivate {
 
             #[cfg(feature = "ml-dsa")]
             Self::MlDsa87(key) => key.into_private_json(),
+        }
+    }
+}
+
+/// What the key it holds publishes: the `jwk` a header carries when it signs embedding it (RFC 7515
+/// §4.1.3).
+impl Publishes for AnyBoundPrivate {
+    fn public_members(&self) -> PublicMembers {
+        match self {
+            Self::Es256(jwk) => jwk.key().public_members(),
+
+            Self::Es384(jwk) => jwk.key().public_members(),
+
+            Self::Es512(jwk) => jwk.key().public_members(),
+
+            Self::Rs256(jwk) => jwk.key().public_members(),
+
+            Self::Rs384(jwk) => jwk.key().public_members(),
+
+            Self::Rs512(jwk) => jwk.key().public_members(),
+
+            Self::Ps256(jwk) => jwk.key().public_members(),
+
+            Self::Ps384(jwk) => jwk.key().public_members(),
+
+            Self::Ps512(jwk) => jwk.key().public_members(),
+
+            Self::Ed25519(jwk) => jwk.key().public_members(),
+
+            #[cfg(feature = "ml-dsa")]
+            Self::MlDsa44(jwk) => jwk.key().public_members(),
+
+            #[cfg(feature = "ml-dsa")]
+            Self::MlDsa65(jwk) => jwk.key().public_members(),
+
+            #[cfg(feature = "ml-dsa")]
+            Self::MlDsa87(jwk) => jwk.key().public_members(),
         }
     }
 }

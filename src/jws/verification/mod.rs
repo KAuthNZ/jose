@@ -31,6 +31,10 @@ mod compact_segments;
 
 mod compact_detached;
 
+mod any_bound_public;
+
+mod any_bound_secret;
+
 mod unencoded_detached;
 
 mod verification_errors;

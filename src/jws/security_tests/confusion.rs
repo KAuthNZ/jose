@@ -12,6 +12,8 @@ use crate::jws::Jws;
 
 use crate::key::Key;
 
+use crate::jwk::Jwk;
+
 use crate::base64url;
 
 use crate::jwa::Hs256;
@@ -91,6 +93,15 @@ fn rs256_jwk() -> String {
         rfc_7515_a_2_member("n"),
         rfc_7515_a_2_member("e")
     )
+}
+
+/// The private JWK of the key of RFC 7515 A.2, as who signs stores it.
+fn rsa_private_jwk() -> String {
+    let members = ["n", "e", "d", "p", "q", "dp", "dq", "qi"]
+        .map(|name| format!(r#""{name}":"{}""#, rfc_7515_a_2_member(name)))
+        .join(",");
+
+    format!(r#"{{"kty":"RSA",{members}}}"#)
 }
 
 fn header(alg: &str) -> String {
@@ -316,6 +327,52 @@ fn the_same_key_under_another_alg_is_refused() {
             "{alg} as HS512"
         );
     }
+}
+
+/// As above, with keys bound at run time, the alg each was bound to coming from configuration: a
+/// key signs under the alg of its bind, and verifies only a token of that alg (RFC 8725 §3.1). The
+/// RSA key and the secret bound to RS256 and HS256 sign; bound to PS256 and HS384 by who verifies,
+/// they refuse what they signed.
+#[test]
+fn a_key_bound_at_run_time_signs_and_verifies_only_under_the_alg_of_its_bind() {
+    let signer = Jwk::read_private(rsa_private_jwk().as_bytes())
+        .unwrap()
+        .bind_expected(SigningAlgorithm::Rs256)
+        .unwrap();
+
+    let token = Mode::Compact.sign(&signer);
+
+    let public = |alg| {
+        Jwk::read_public(rs256_jwk().as_bytes())
+            .unwrap()
+            .bind_expected(alg)
+            .unwrap()
+    };
+
+    assert_eq!(refusal(&token, &public(SigningAlgorithm::Rs256)), None);
+
+    assert_eq!(
+        refusal(&token, &public(SigningAlgorithm::Ps256)),
+        ALG_MISMATCH
+    );
+
+    let secret = format!(r#"{{"kty":"oct","k":"{RFC_7515_A_1_SECRET}"}}"#);
+
+    let bound = |alg| {
+        Jwk::read_secret(secret.as_bytes())
+            .unwrap()
+            .bind_expected(alg)
+            .unwrap()
+    };
+
+    let token = Mode::Compact.sign(&bound(SigningAlgorithm::Hs256));
+
+    assert_eq!(refusal(&token, &bound(SigningAlgorithm::Hs256)), None);
+
+    assert_eq!(
+        refusal(&token, &bound(SigningAlgorithm::Hs384)),
+        ALG_MISMATCH
+    );
 }
 
 /// RFC 8037 §3.1: `EdDSA` names no curve, the key does. This library reads it as Ed25519 and

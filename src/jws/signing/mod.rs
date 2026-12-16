@@ -28,6 +28,10 @@ mod signed_payload;
 
 mod compact_detached;
 
+mod any_bound_secret;
+
+mod any_bound_private;
+
 mod unencoded_detached;
 
 #[cfg(test)]
