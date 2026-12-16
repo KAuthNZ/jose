@@ -14,7 +14,8 @@ impl<A> Jwk<Public<A>>
 where
     Public<A>: Holds,
 {
-    /// The key this JWK became when it was bound: what verifies. Its `kid` stays in the JWK.
+    /// The key this JWK became when it was bound: what verifies, as the JWK itself does. Its `kid`
+    /// stays in the JWK.
     ///
     /// ```
     /// use kauthnz_jose::jwa::Ed25519;
@@ -49,8 +50,8 @@ impl<A> Jwk<Secret<A>>
 where
     Secret<A>: Holds,
 {
-    /// The key this JWK became when it was bound: what signs and verifies. Its `kid` stays in the
-    /// JWK, which signs with it.
+    /// The key this JWK became when it was bound: what signs and verifies, as the JWK itself does.
+    /// Its `kid` stays in the JWK, which signs with it.
     pub fn key(&self) -> &Key<Secret<A>> {
         &self.held
     }

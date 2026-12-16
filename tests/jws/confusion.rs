@@ -36,6 +36,8 @@ use super::support::ES256_Y;
 
 use super::support::ed25519;
 
+use kauthnz_jose::jwa::Es256;
+
 use kauthnz_jose::jwa::Hs256;
 
 use kauthnz_jose::jwa::Hs384;
@@ -48,6 +50,8 @@ use kauthnz_jose::jwa::Ps384;
 
 use kauthnz_jose::jwa::Ps512;
 
+use kauthnz_jose::jwa::Rs256;
+
 use kauthnz_jose::jwa::Rs384;
 
 use kauthnz_jose::jwa::Rs512;
@@ -57,6 +61,8 @@ use super::support::ED25519_X;
 use kauthnz_jose::key::Secret;
 
 use kauthnz_jose::jws::Signer;
+
+use kauthnz_jose::jwa::Ed25519;
 
 #[cfg(feature = "ml-dsa")]
 use kauthnz_jose::jwa::MlDsa44;
@@ -115,6 +121,13 @@ fn bound_secret(secret: &[u8], alg: SigningAlgorithm) -> Result<AnyBoundSecret, 
     Ok(Jwk::read_secret(jwk.as_bytes())?.bind_expected(alg)?)
 }
 
+/// `secret` as the `k` of a JWK, bound by its type to HS256.
+fn typed_secret(secret: &[u8]) -> Result<Jwk<Secret<Hs256>>, Box<dyn Error>> {
+    let jwk = format!(r#"{{"kty":"oct","k":"{}"}}"#, base64url::encode(secret));
+
+    Ok(Jwk::read_secret(jwk.as_bytes())?.bind::<Hs256>()?)
+}
+
 /// The HMAC of `alg` an attacker makes of `input` with `secret`: any secret of any length, since
 /// no rule of a key of this crate binds the attacker.
 fn hmac(alg: &str, secret: &[u8], input: &[u8]) -> Result<Vec<u8>, Box<dyn Error>> {
@@ -169,8 +182,8 @@ fn expected(alg: &str, own: &str) -> Option<VerificationErrors> {
 
 /// McLean 2015, and jsonwebtoken CVE-2015-9235 and PyJWT CVE-2022-29217: the token says `HS*`
 /// and is an HMAC whose secret is the public key, as its bytes or as the JWK a JWKS publishes.
-/// The key of the verifier is public, so its alg is never one of HMAC: in every mode, the key typed
-/// or bound at run time.
+/// The key of the verifier is public, so its alg is never one of HMAC: in every mode, the key typed,
+/// in a JWK bound by its type or bound at run time.
 #[test]
 fn the_public_key_as_an_hmac_secret_does_not_work() -> Result<(), Box<dyn Error>> {
     let n = base64url::decode(&rfc_7515_a_2_member("n")?)?;
@@ -191,6 +204,21 @@ fn the_public_key_as_an_hmac_secret_does_not_work() -> Result<(), Box<dyn Error>
 
     refuses_every_hmac(&ed25519()?.public(), &okp)?;
 
+    refuses_every_hmac(
+        &Jwk::read_public(rs256_jwk()?.as_bytes())?.bind::<Rs256>()?,
+        &rsa,
+    )?;
+
+    refuses_every_hmac(
+        &Jwk::read_public(es256_jwk().as_bytes())?.bind::<Es256>()?,
+        &ec,
+    )?;
+
+    refuses_every_hmac(
+        &Jwk::read_public(ed25519_jwk().as_bytes())?.bind::<Ed25519>()?,
+        &okp,
+    )?;
+
     refuses_every_hmac(&bound_public(&rs256_jwk()?, SigningAlgorithm::Rs256)?, &rsa)?;
 
     refuses_every_hmac(&bound_public(&es256_jwk(), SigningAlgorithm::Es256)?, &ec)?;
@@ -203,7 +231,7 @@ fn the_public_key_as_an_hmac_secret_does_not_work() -> Result<(), Box<dyn Error>
 
 /// The other way round: a token of each family of public keys, signed for real, checked with an
 /// HMAC secret made of the JWK of its key, as a verifier that takes any key as a secret would: in
-/// every mode, the secret typed or bound at run time.
+/// every mode, the secret typed, in a JWK bound by its type or bound at run time.
 #[test]
 fn a_token_of_a_public_key_is_not_checked_as_an_hmac() -> Result<(), Box<dyn Error>> {
     let (rs256, es256, ed25519) = (rs256()?, es256()?, ed25519()?);
@@ -218,10 +246,18 @@ fn a_token_of_a_public_key_is_not_checked_as_an_hmac() -> Result<(), Box<dyn Err
         ] {
             let typed = Key::<Secret<Hs256>>::from_bytes(jwk.as_bytes())?;
 
+            let typed_jwk = typed_secret(jwk.as_bytes())?;
+
             let bound = bound_secret(jwk.as_bytes(), SigningAlgorithm::Hs256)?;
 
             assert_eq!(
                 mode.refusal(&token, &typed)?,
+                ALG_MISMATCH,
+                "{mode:?} {jwk}"
+            );
+
+            assert_eq!(
+                mode.refusal(&token, &typed_jwk)?,
                 ALG_MISMATCH,
                 "{mode:?} {jwk}"
             );

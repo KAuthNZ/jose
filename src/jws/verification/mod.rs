@@ -11,6 +11,8 @@ mod compact;
 
 mod backends;
 
+mod bound_jwk;
+
 mod verifier;
 
 mod verified;

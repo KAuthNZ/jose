@@ -14,9 +14,19 @@ use super::support::ed25519;
 
 use super::support::ALPHABET;
 
+use kauthnz_jose::jwk::Jwk;
+
+use kauthnz_jose::jwa::Hs256;
+
+use kauthnz_jose::jwa::Rs256;
+
 use kauthnz_jose::jws::Signer;
 
 use kauthnz_jose::jws::Verifier;
+
+use super::support::rfc_7515_a_2;
+
+use super::support::RFC_7515_A_1_SECRET;
 
 /// One change to `token`: a byte replaced, inserted or removed, the token cut, two segments
 /// swapped, or a piece of it repeated at its end.
@@ -136,7 +146,8 @@ fn no_character_of_the_token_can_be_changed_and_still_verify() -> Result<(), Box
 }
 
 /// Bytes replaced, inserted, removed, cut, swapped and repeated, in the tokens of the four
-/// families and the three modes: refused every time, never a panic.
+/// families and the three modes, signed and verified by the key or by the JWK it came in, bound by
+/// its type: refused every time, never a panic.
 #[test]
 fn a_mutated_token_is_refused_and_never_panics() -> Result<(), Box<dyn Error>> {
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
@@ -155,7 +166,17 @@ fn a_mutated_token_is_refused_and_never_panics() -> Result<(), Box<dyn Error>> {
 
     let rs256 = rs256()?;
 
-    refuses_mutations(&rs256, &rs256.public(), 1_000, &mut rng)
+    refuses_mutations(&rs256, &rs256.public(), 1_000, &mut rng)?;
+
+    let secret = format!(r#"{{"kty":"oct","k":"{RFC_7515_A_1_SECRET}"}}"#);
+
+    let hs256_jwk = Jwk::read_secret(secret.as_bytes())?.bind::<Hs256>()?;
+
+    refuses_mutations(&hs256_jwk, &hs256_jwk, 1_000, &mut rng)?;
+
+    let rs256_jwk = rfc_7515_a_2()?.bind::<Rs256>()?;
+
+    refuses_mutations(&rs256_jwk, &rs256_jwk.public(), 1_000, &mut rng)
 }
 
 /// Any bytes at all, and three segments of base64url that get past the shape: refused in every

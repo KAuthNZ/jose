@@ -66,7 +66,7 @@ impl JwkSet<Secret> {
     ///
     /// let jwk = set.get(headers.kid())?.bind::<Hs256>()?;
     ///
-    /// headers.verify(jwk.key())?;
+    /// headers.verify(&jwk)?;
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     pub fn get(&self, kid: Option<&str>) -> Result<Jwk<Secret>, GetErrors> {
