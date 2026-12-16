@@ -1,8 +1,6 @@
-use crate::jws::Signer;
+use std::error::Error;
 
 use super::support::Rng;
-
-use crate::jws::Verifier;
 
 use super::support::Mode;
 
@@ -16,16 +14,20 @@ use super::support::ed25519;
 
 use super::support::ALPHABET;
 
+use kauthnz_jose::jws::Signer;
+
+use kauthnz_jose::jws::Verifier;
+
 /// One change to `token`: a byte replaced, inserted or removed, the token cut, two segments
 /// swapped, or a piece of it repeated at its end.
-fn mutate(token: &str, rng: &mut Rng) -> String {
+fn mutate(token: &str, rng: &mut Rng) -> Result<String, Box<dyn Error>> {
     let mut bytes = token.as_bytes().to_vec();
 
     match rng.below(6) {
         0 => {
             let at = rng.below(bytes.len());
 
-            bytes[at] = rng.next() as u8;
+            *bytes.get_mut(at).ok_or("a byte of the token")? = rng.next() as u8;
         }
 
         1 => {
@@ -63,30 +65,35 @@ fn mutate(token: &str, rng: &mut Rng) -> String {
 
             let to = from + rng.below(bytes.len() - from);
 
-            let piece = bytes[from..to].to_vec();
+            let piece = bytes.get(from..to).ok_or("a piece of the token")?.to_vec();
 
             bytes.extend_from_slice(&piece);
         }
     }
 
     // What a caller holds is a `&str`: what is not UTF-8 is made valid first.
-    String::from_utf8_lossy(&bytes).into_owned()
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// `rounds` changes to the token of each mode, each checked in the mode it was signed in: there
 /// the original verifies.
-fn refuses_mutations<S, V>(signer: &S, verifier: &V, rounds: usize, rng: &mut Rng)
+fn refuses_mutations<S, V>(
+    signer: &S,
+    verifier: &V,
+    rounds: usize,
+    rng: &mut Rng,
+) -> Result<(), Box<dyn Error>>
 where
     S: Signer,
     V: Verifier,
 {
     for mode in Mode::ALL {
-        let original = mode.sign(signer);
+        let original = mode.sign(signer)?;
 
         assert!(mode.verifies(&original, verifier), "{mode:?}");
 
         for round in 0..rounds {
-            let mutated = mutate(&original, rng);
+            let mutated = mutate(&original, rng)?;
 
             if mutated != original {
                 assert!(
@@ -96,6 +103,8 @@ where
             }
         }
     }
+
+    Ok(())
 }
 
 /// Every character of the token of each mode, replaced by every other one of base64url. Each
@@ -103,11 +112,11 @@ where
 /// second token verifies: not even a last character that differs only in the bits it does not
 /// use. HS256 only: the spelling of a segment is no algorithm's own.
 #[test]
-fn no_character_of_the_token_can_be_changed_and_still_verify() {
-    let key = hs256();
+fn no_character_of_the_token_can_be_changed_and_still_verify() -> Result<(), Box<dyn Error>> {
+    let key = hs256()?;
 
     for mode in Mode::ALL {
-        let token = mode.sign(&key);
+        let token = mode.sign(&key)?;
 
         for (at, original) in token.char_indices().filter(|&(_, c)| c != '.') {
             for replacement in ALPHABET.chars().filter(|&c| c != original) {
@@ -122,36 +131,38 @@ fn no_character_of_the_token_can_be_changed_and_still_verify() {
             }
         }
     }
+
+    Ok(())
 }
 
 /// Bytes replaced, inserted, removed, cut, swapped and repeated, in the tokens of the four
 /// families and the three modes: refused every time, never a panic.
 #[test]
-fn a_mutated_token_is_refused_and_never_panics() {
+fn a_mutated_token_is_refused_and_never_panics() -> Result<(), Box<dyn Error>> {
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
 
-    let hs256 = hs256();
+    let hs256 = hs256()?;
 
-    refuses_mutations(&hs256, &hs256, 10_000, &mut rng);
+    refuses_mutations(&hs256, &hs256, 10_000, &mut rng)?;
 
-    let es256 = es256();
+    let es256 = es256()?;
 
-    refuses_mutations(&es256, &es256.public(), 1_000, &mut rng);
+    refuses_mutations(&es256, &es256.public(), 1_000, &mut rng)?;
 
-    let ed25519 = ed25519();
+    let ed25519 = ed25519()?;
 
-    refuses_mutations(&ed25519, &ed25519.public(), 1_000, &mut rng);
+    refuses_mutations(&ed25519, &ed25519.public(), 1_000, &mut rng)?;
 
-    let rs256 = rs256();
+    let rs256 = rs256()?;
 
-    refuses_mutations(&rs256, &rs256.public(), 1_000, &mut rng);
+    refuses_mutations(&rs256, &rs256.public(), 1_000, &mut rng)
 }
 
 /// Any bytes at all, and three segments of base64url that get past the shape: refused in every
 /// mode, never a panic.
 #[test]
-fn random_strings_are_refused_and_never_panic() {
-    let key = hs256();
+fn random_strings_are_refused_and_never_panic() -> Result<(), Box<dyn Error>> {
+    let key = hs256()?;
 
     let mut rng = Rng(0x1234_5678_9abc_def1);
 
@@ -177,4 +188,6 @@ fn random_strings_are_refused_and_never_panic() {
             );
         }
     }
+
+    Ok(())
 }

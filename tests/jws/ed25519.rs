@@ -1,6 +1,8 @@
 use sha2::Sha512;
 
-use crate::base64url;
+use super::base64url;
+
+use std::error::Error;
 
 use sha2::Digest as _;
 
@@ -44,25 +46,26 @@ const SMALL_ORDER: [&str; 8] = [
     "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa",
 ];
 
-/// The public key of RFC 8037 A.1, as the backend holds it.
-fn rfc_8037_a_1() -> VerifyingKey {
-    let seed: [u8; 32] = base64url::decode(RFC_8037_A_1_SEED)
-        .unwrap()
+/// The seed of the key of RFC 8037 A.1, as its 32 bytes.
+fn seed() -> Result<[u8; 32], Box<dyn Error>> {
+    Ok(base64url::decode(RFC_8037_A_1_SEED)?
         .try_into()
-        .unwrap();
+        .map_err(|_| "a seed of 32 bytes")?)
+}
 
-    SigningKey::from_bytes(&seed).verifying_key()
+/// The public key of RFC 8037 A.1, as the backend holds it.
+fn rfc_8037_a_1() -> Result<VerifyingKey, Box<dyn Error>> {
+    Ok(SigningKey::from_bytes(&seed()?).verifying_key())
 }
 
 /// What the holder of the key of RFC 8037 A.1 can sign for `input` with `point` as `R`: `r = 0`
 /// in place of a nonce, so `S = k·a` and `[S]B = [k]A`.
-fn signed_with_r(point: &[u8; 32], input: &[u8]) -> [u8; 64] {
-    let seed = base64url::decode(RFC_8037_A_1_SEED).unwrap();
-
+fn signed_with_r(point: &[u8; 32], input: &[u8]) -> Result<[u8; 64], Box<dyn Error>> {
     // The secret scalar, the first half of the hash of the seed, clamped (RFC 8032 §5.1.5).
-    let mut a = [0u8; 64];
-
-    a[..32].copy_from_slice(&Sha512::digest(&seed)[..32]);
+    let mut a = *Sha512::digest(seed()?)
+        .as_slice()
+        .first_chunk::<32>()
+        .ok_or("a hash of 64 bytes")?;
 
     a[0] &= 248;
 
@@ -72,22 +75,25 @@ fn signed_with_r(point: &[u8; 32], input: &[u8]) -> [u8; 64] {
 
     let k = Sha512::new()
         .chain_update(point)
-        .chain_update(rfc_8037_a_1().as_bytes())
+        .chain_update(rfc_8037_a_1()?.as_bytes())
         .chain_update(input)
         .finalize();
 
     let s = U512::from_le_slice(k.as_slice())
         .rem(&ORDER)
-        .wrapping_mul(&U512::from_le_slice(&a))
-        .rem(&ORDER);
+        .wrapping_mul(&U512::from_le_slice(&[a, [0; 32]].concat()))
+        .rem(&ORDER)
+        .to_le_bytes();
 
-    let mut signature = [0u8; 64];
+    let s = s
+        .as_ref()
+        .first_chunk::<32>()
+        .ok_or("a scalar of 64 bytes")?;
 
-    signature[..32].copy_from_slice(point);
-
-    signature[32..].copy_from_slice(&s.to_le_bytes().as_ref()[..32]);
-
-    signature
+    Ok([point.as_slice(), s]
+        .concat()
+        .try_into()
+        .map_err(|_| "a signature of 64 bytes")?)
 }
 
 /// A strict verifier refuses an `R` of small order, which only the holder of the key can sign
@@ -96,19 +102,21 @@ fn signed_with_r(point: &[u8; 32], input: &[u8]) -> [u8; 64] {
 /// the equation with the cofactor that §5.1.7 also allows. Two verifiers of the same key would
 /// disagree on the same token.
 #[test]
-fn an_r_of_small_order_is_refused_though_its_equation_holds() {
-    let key = ed25519();
+fn an_r_of_small_order_is_refused_though_its_equation_holds() -> Result<(), Box<dyn Error>> {
+    let key = ed25519()?;
 
-    let token = Mode::Compact.sign(&key);
+    let token = Mode::Compact.sign(&key)?;
 
-    let (input, _) = token.rsplit_once('.').unwrap();
+    let (input, _) = token.rsplit_once('.').ok_or("a compact JWS")?;
 
-    let identity: [u8; 32] = unhex(SMALL_ORDER[0]).try_into().unwrap();
+    let identity: [u8; 32] = unhex(SMALL_ORDER[0])?
+        .try_into()
+        .map_err(|_| "a point of 32 bytes")?;
 
-    let lenient = signed_with_r(&identity, input.as_bytes());
+    let lenient = signed_with_r(&identity, input.as_bytes())?;
 
     assert!(
-        rfc_8037_a_1()
+        rfc_8037_a_1()?
             .verify(input.as_bytes(), &Signature::from_bytes(&lenient))
             .is_ok()
     );
@@ -116,18 +124,20 @@ fn an_r_of_small_order_is_refused_though_its_equation_holds() {
     assert_eq!(SMALL_ORDER.iter().collect::<HashSet<_>>().len(), 8);
 
     for hex in SMALL_ORDER {
-        let point: [u8; 32] = unhex(hex).try_into().unwrap();
+        let point: [u8; 32] = unhex(hex)?.try_into().map_err(|_| "a point of 32 bytes")?;
 
-        let decoded = VerifyingKey::from_bytes(&point).unwrap();
+        let decoded = VerifyingKey::from_bytes(&point)?;
 
         assert!(decoded.is_weak(), "{hex}");
 
         assert_eq!(decoded.to_edwards().compress().to_bytes(), point, "{hex}");
 
-        let signature = signed_with_r(&point, input.as_bytes());
+        let signature = signed_with_r(&point, input.as_bytes())?;
 
         let forged = format!("{input}.{}", base64url::encode(&signature));
 
         assert!(!Mode::Compact.verifies(&forged, &key.public()), "{hex}");
     }
+
+    Ok(())
 }

@@ -8,9 +8,6 @@ mod jws_builder;
 
 mod verification;
 
-#[cfg(test)]
-mod security_tests;
-
 pub use entry::Jws;
 
 pub use jws_builder::JwsBuilder;

@@ -12,9 +12,6 @@ mod verification;
 
 mod claims_builder;
 
-#[cfg(test)]
-mod security_tests;
-
 pub use entry::Jwt;
 
 pub use claims::JwtId;
