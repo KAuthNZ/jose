@@ -12,7 +12,11 @@ use crate::key::Private;
 
 use super::signer::Signer;
 
+use crate::jwa::SigningAlgorithm;
+
 use super::watched_rng::WatchedRng;
+
+use crate::jwa::TypedSigningAlgorithm;
 
 use super::signer_errors::SignerErrors;
 
@@ -43,7 +47,9 @@ where
 }
 
 impl Signer for Key<Private<MlDsa44>> {
-    type Alg = MlDsa44;
+    fn alg(&self) -> SigningAlgorithm {
+        MlDsa44::ALG
+    }
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         hedged(self.held(), signing_input)
@@ -51,7 +57,9 @@ impl Signer for Key<Private<MlDsa44>> {
 }
 
 impl Signer for Key<Private<MlDsa65>> {
-    type Alg = MlDsa65;
+    fn alg(&self) -> SigningAlgorithm {
+        MlDsa65::ALG
+    }
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         hedged(self.held(), signing_input)
@@ -59,7 +67,9 @@ impl Signer for Key<Private<MlDsa65>> {
 }
 
 impl Signer for Key<Private<MlDsa87>> {
-    type Alg = MlDsa87;
+    fn alg(&self) -> SigningAlgorithm {
+        MlDsa87::ALG
+    }
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         hedged(self.held(), signing_input)

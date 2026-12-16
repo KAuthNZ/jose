@@ -127,7 +127,7 @@ impl<'t, 'p> UnverifiedCompactDetached<'t, &'p [u8]> {
     {
         self.header.check_crit()?;
 
-        self.header.check_alg::<V>()?;
+        self.header.check_alg(key)?;
 
         let signing_input = format!(
             "{}.{}",

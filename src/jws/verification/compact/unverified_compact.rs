@@ -105,7 +105,7 @@ impl<'t> UnverifiedCompact<'t> {
     }
 
     /// The rules first, none needs the key: every extension in `crit` understood (RFC 7515
-    /// §4.1.11), here only `b64`, and the `alg` of the token the one of the type of the key
+    /// §4.1.11), here only `b64`, and the `alg` of the token the one of the key
     /// (RFC 8725 §3.1). Then the signature, over the signing input as it came (RFC 7515 §5.2). To
     /// require `typ` or `cty`, or to understand an extension of yours, go through
     /// [`headers`](Self::headers).
@@ -115,7 +115,7 @@ impl<'t> UnverifiedCompact<'t> {
     {
         self.header.check_crit()?;
 
-        self.header.check_alg::<V>()?;
+        self.header.check_alg(key)?;
 
         key.verify(self.signing_input.as_bytes(), &self.signature)?;
 

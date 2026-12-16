@@ -18,6 +18,10 @@ use ml_dsa::EncodedSignature;
 
 use super::verifier::Verifier;
 
+use crate::jwa::SigningAlgorithm;
+
+use crate::jwa::TypedSigningAlgorithm;
+
 use crate::key::material::MlDsaPublicKey;
 
 use super::verifier_errors::VerifierErrors;
@@ -50,7 +54,9 @@ where
 }
 
 impl Verifier for Key<Public<MlDsa44>> {
-    type Alg = MlDsa44;
+    fn alg(&self) -> SigningAlgorithm {
+        MlDsa44::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(self.held(), signing_input, signature)
@@ -58,7 +64,9 @@ impl Verifier for Key<Public<MlDsa44>> {
 }
 
 impl Verifier for Key<Public<MlDsa65>> {
-    type Alg = MlDsa65;
+    fn alg(&self) -> SigningAlgorithm {
+        MlDsa65::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(self.held(), signing_input, signature)
@@ -66,7 +74,9 @@ impl Verifier for Key<Public<MlDsa65>> {
 }
 
 impl Verifier for Key<Public<MlDsa87>> {
-    type Alg = MlDsa87;
+    fn alg(&self) -> SigningAlgorithm {
+        MlDsa87::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(self.held(), signing_input, signature)

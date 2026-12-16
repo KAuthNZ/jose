@@ -8,6 +8,10 @@ use crate::jws::Verifier;
 
 use crate::jws::VerifierErrors;
 
+use crate::jwa::SigningAlgorithm;
+
+use crate::jwa::TypedSigningAlgorithm;
+
 use crate::jws::verification::sealed::Sealed;
 
 use crate::jws::verification::constants::SMALL_ORDER;
@@ -18,7 +22,9 @@ use crate::jws::verification::constants::SMALL_ORDER;
 /// With a key of the subgroup of prime order, as every key read here is, the identity is the only
 /// one of them the equation takes, and only the holder of the key can sign with it.
 impl Verifier for Key<Public<Ed25519>> {
-    type Alg = Ed25519;
+    fn alg(&self) -> SigningAlgorithm {
+        Ed25519::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         let signature =

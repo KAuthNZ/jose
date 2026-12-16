@@ -54,8 +54,6 @@ use crate::jws::VerificationErrors;
 
 use crate::json::parse_object_deep;
 
-use crate::jwa::TypedSigningAlgorithm;
-
 use crate::header::HeaderDecodingErrors;
 
 use crate::header::JWS_REGISTERED_PARAMS;
@@ -192,11 +190,11 @@ impl Header<Unverified> {
     }
 
     /// Before the signature: the `alg` of the key (RFC 8725 §3.1), never the one the token picks.
-    pub(crate) fn check_alg<V>(&self) -> Result<(), VerificationErrors>
+    pub(crate) fn check_alg<V>(&self, key: &V) -> Result<(), VerificationErrors>
     where
         V: Verifier,
     {
-        if self.alg != V::Alg::ALG {
+        if self.alg != key.alg() {
             return Err(VerificationErrors::AlgMismatch);
         }
 

@@ -30,8 +30,6 @@ use ml_dsa::EncodedSignature;
 
 use ml_dsa::EncodedVerifyingKey;
 
-use crate::jwa::TypedSigningAlgorithm;
-
 use crate::key::material::MlDsaPrivateKey;
 
 /// RFC 9964 A.1: for each alg, a key whose seed is 32 zero bytes and a compact JWS it signed.
@@ -85,7 +83,7 @@ where
     assert_ne!(first, second, "{alg}");
 
     for signature in [first, second] {
-        assert_eq!(Some(signature.len()), S::Alg::ALG.signature_len(), "{alg}");
+        assert_eq!(Some(signature.len()), key.alg().signature_len(), "{alg}");
 
         let encoded = <&EncodedSignature<P>>::try_from(signature.as_slice()).unwrap();
 

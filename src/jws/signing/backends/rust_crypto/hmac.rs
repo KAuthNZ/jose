@@ -24,10 +24,16 @@ use crate::jws::Signer;
 
 use crate::jws::SignerErrors;
 
+use crate::jwa::SigningAlgorithm;
+
+use crate::jwa::TypedSigningAlgorithm;
+
 /// HMAC with SHA-256 (RFC 7518 §3.2): 32 bytes. The secret already has at least that many: the
 /// key checked it when it was made.
 impl Signer for Key<Secret<Hs256>> {
-    type Alg = Hs256;
+    fn alg(&self) -> SigningAlgorithm {
+        Hs256::ALG
+    }
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         let mut mac = Hmac::<Sha256>::new_from_slice(self.held().secret())
@@ -41,7 +47,9 @@ impl Signer for Key<Secret<Hs256>> {
 
 /// HMAC with SHA-384 (RFC 7518 §3.2): 48 bytes, as [`Hs256`].
 impl Signer for Key<Secret<Hs384>> {
-    type Alg = Hs384;
+    fn alg(&self) -> SigningAlgorithm {
+        Hs384::ALG
+    }
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         let mut mac = Hmac::<Sha384>::new_from_slice(self.held().secret())
@@ -55,7 +63,9 @@ impl Signer for Key<Secret<Hs384>> {
 
 /// HMAC with SHA-512 (RFC 7518 §3.2): 64 bytes, as [`Hs256`].
 impl Signer for Key<Secret<Hs512>> {
-    type Alg = Hs512;
+    fn alg(&self) -> SigningAlgorithm {
+        Hs512::ALG
+    }
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         let mut mac = Hmac::<Sha512>::new_from_slice(self.held().secret())

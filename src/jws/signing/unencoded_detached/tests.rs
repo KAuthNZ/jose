@@ -10,7 +10,11 @@ use crate::jws::Signer;
 
 use crate::jws::SignerErrors;
 
+use crate::jwa::SigningAlgorithm;
+
 use crate::header::ProtectedHeader;
+
+use crate::jwa::TypedSigningAlgorithm;
 
 use crate::jws::signing::tests::rfc_7515_a_1;
 
@@ -20,7 +24,9 @@ use super::UnencodedDetachedSigning;
 struct Keeps(RefCell<Vec<u8>>);
 
 impl Signer for Keeps {
-    type Alg = Hs256;
+    fn alg(&self) -> SigningAlgorithm {
+        Hs256::ALG
+    }
 
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         self.0.replace(signing_input.to_vec());

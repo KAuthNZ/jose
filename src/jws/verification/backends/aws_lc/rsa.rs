@@ -18,6 +18,10 @@ use crate::jws::Verifier;
 
 use crate::jws::VerifierErrors;
 
+use crate::jwa::SigningAlgorithm;
+
+use crate::jwa::TypedSigningAlgorithm;
+
 use aws_lc_rs::signature::ParsedPublicKey;
 
 use crate::jws::verification::sealed::Sealed;
@@ -38,7 +42,9 @@ fn verify_with(
 /// expects and compares them byte for byte with what the signature holds, never parsing it:
 /// nothing can hide after the hash.
 impl Verifier for Key<Public<Rs256>> {
-    type Alg = Rs256;
+    fn alg(&self) -> SigningAlgorithm {
+        Rs256::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(&self.held().aws_lc().rs256, signing_input, signature)
@@ -47,7 +53,9 @@ impl Verifier for Key<Public<Rs256>> {
 
 /// RSASSA-PKCS1-v1_5 with SHA-384 (RFC 7518 §3.3), as [`Rs256`].
 impl Verifier for Key<Public<Rs384>> {
-    type Alg = Rs384;
+    fn alg(&self) -> SigningAlgorithm {
+        Rs384::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(&self.held().aws_lc().rs384, signing_input, signature)
@@ -56,7 +64,9 @@ impl Verifier for Key<Public<Rs384>> {
 
 /// RSASSA-PKCS1-v1_5 with SHA-512 (RFC 7518 §3.3), as [`Rs256`].
 impl Verifier for Key<Public<Rs512>> {
-    type Alg = Rs512;
+    fn alg(&self) -> SigningAlgorithm {
+        Rs512::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(&self.held().aws_lc().rs512, signing_input, signature)
@@ -66,7 +76,9 @@ impl Verifier for Key<Public<Rs512>> {
 /// RSASSA-PSS with SHA-256, MGF1 with SHA-256, and a salt as long as the hash (RFC 7518 §3.5): a
 /// salt of any other length is refused, never looked for.
 impl Verifier for Key<Public<Ps256>> {
-    type Alg = Ps256;
+    fn alg(&self) -> SigningAlgorithm {
+        Ps256::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(&self.held().aws_lc().ps256, signing_input, signature)
@@ -75,7 +87,9 @@ impl Verifier for Key<Public<Ps256>> {
 
 /// RSASSA-PSS with SHA-384, as [`Ps256`].
 impl Verifier for Key<Public<Ps384>> {
-    type Alg = Ps384;
+    fn alg(&self) -> SigningAlgorithm {
+        Ps384::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(&self.held().aws_lc().ps384, signing_input, signature)
@@ -84,7 +98,9 @@ impl Verifier for Key<Public<Ps384>> {
 
 /// RSASSA-PSS with SHA-512, as [`Ps256`].
 impl Verifier for Key<Public<Ps512>> {
-    type Alg = Ps512;
+    fn alg(&self) -> SigningAlgorithm {
+        Ps512::ALG
+    }
 
     fn verify(&self, signing_input: &[u8], signature: &[u8]) -> Result<(), VerifierErrors> {
         verify_with(&self.held().aws_lc().ps512, signing_input, signature)

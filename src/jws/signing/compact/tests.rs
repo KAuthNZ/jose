@@ -28,6 +28,8 @@ use crate::header::ProtectedHeader;
 
 use crate::header::ExtraParamErrors;
 
+use crate::jwa::SigningAlgorithm;
+
 use crate::jwa::TypedSigningAlgorithm;
 
 use crate::jws::signing::tests::ed25519;
@@ -58,7 +60,9 @@ impl<A> Signer for Returns<A>
 where
     A: TypedSigningAlgorithm,
 {
-    type Alg = A;
+    fn alg(&self) -> SigningAlgorithm {
+        A::ALG
+    }
 
     fn sign(&self, _: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         self.signature.clone()

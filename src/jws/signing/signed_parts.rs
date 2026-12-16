@@ -4,8 +4,6 @@ use crate::jwk::PublicMembers;
 
 use crate::header::ProtectedHeader;
 
-use crate::jwa::TypedSigningAlgorithm;
-
 use super::signer::Signer;
 
 use super::header_json::header_json;
@@ -37,7 +35,7 @@ impl SignedParts {
     where
         S: Signer,
     {
-        let alg = S::Alg::ALG;
+        let alg = key.alg();
 
         let header = encode(header_json(alg, jwk, payload.b64(), header)?.as_bytes());
 

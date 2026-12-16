@@ -125,7 +125,7 @@ impl<'t, 'p> UnverifiedUnencodedDetached<'t, &'p [u8]> {
     {
         self.header.check_crit()?;
 
-        self.header.check_alg::<V>()?;
+        self.header.check_alg(key)?;
 
         let mut signing_input = self.encoded_header.as_bytes().to_vec();
 

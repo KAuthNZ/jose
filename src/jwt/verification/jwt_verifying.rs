@@ -240,7 +240,7 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
     }
 
     /// Every rule before the key, each after what it depends on: every extension in `crit`
-    /// understood (RFC 7515 §4.1.11), the `alg` of the token the one of the type of the key
+    /// understood (RFC 7515 §4.1.11), the `alg` of the token the one of the key
     /// (RFC 8725 §3.1), and the claims what you expected (RFC 7519 §4.1), `exp` and `nbf` with the
     /// leeway given and by the clock of the system unless an instant was given. Then the signature:
     /// a token any rule refuses costs no cryptography.
@@ -375,7 +375,7 @@ impl<'t> HeaderBuilder<Verifying<'t>> {
 
         compact.header().check_crit()?;
 
-        compact.header().check_alg::<V>()?;
+        compact.header().check_alg(key)?;
 
         claims.check(&expected)?;
 
