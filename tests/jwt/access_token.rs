@@ -47,15 +47,14 @@ impl TokenType for AccessToken {
     const TYP: &'static str = "at+jwt";
 }
 
-/// The authorization server signs an access token of the tenant with `signer`, the `kid` of its
-/// key in the header.
-fn issued<S>(signer: &S, kid: &str) -> Result<String, Box<dyn Error>>
+/// The authorization server signs an access token of the tenant with `signer`: the `kid` of its
+/// key goes in the header by itself.
+fn issued<S>(signer: &S) -> Result<String, Box<dyn Error>>
 where
     S: Signer,
 {
     Ok(Jwt::signer()
         .headers()
-        .kid(kid)
         .typ::<AccessToken>()
         .claims()
         .issuer(Issuer::new(ISSUER)?)
@@ -107,7 +106,7 @@ fn issued_and_verified_with(
 
     let signer = Jwk::read_private(stored.as_bytes())?.bind_expected(alg)?;
 
-    let token = issued(&signer, &kid)?;
+    let token = issued(&signer)?;
 
     let set = JwkSet::read_public(published.as_bytes())?;
 
@@ -170,7 +169,7 @@ fn an_access_token_goes_from_the_tenants_shared_secret_to_the_resource_server_un
 
         let signer = Jwk::read_secret(current.as_bytes())?.bind_expected(alg)?;
 
-        let token = issued(&signer, &kid)?;
+        let token = issued(&signer)?;
 
         let set = JwkSet::read_secret(shared.as_bytes())?;
 

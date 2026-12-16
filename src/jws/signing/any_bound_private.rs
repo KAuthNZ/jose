@@ -14,6 +14,10 @@ impl Signer for AnyBoundPrivate {
         AnyBoundPrivate::alg(self)
     }
 
+    fn kid(&self) -> Option<&str> {
+        AnyBoundPrivate::kid(self)
+    }
+
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         match self {
             Self::Es256(jwk) => jwk.key().sign(signing_input),

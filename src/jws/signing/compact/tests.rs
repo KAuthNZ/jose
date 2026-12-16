@@ -4,6 +4,8 @@ use crate::key::Key;
 
 use crate::jws::Jws;
 
+use crate::jwk::Jwk;
+
 use crate::base64url;
 
 use crate::jwa::Es256;
@@ -19,6 +21,8 @@ use crate::jws::Signer;
 use crate::jwa::Ed25519;
 
 use crate::key::Private;
+
+use crate::jwk::KidErrors;
 
 use crate::jws::SignerErrors;
 
@@ -66,6 +70,23 @@ where
 
     fn sign(&self, _: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         self.signature.clone()
+    }
+}
+
+/// An HS256 signer of yours whose key answers `kid`, whatever it is.
+struct NamesKid(&'static str);
+
+impl Signer for NamesKid {
+    fn alg(&self) -> SigningAlgorithm {
+        Hs256::ALG
+    }
+
+    fn kid(&self) -> Option<&str> {
+        Some(self.0)
+    }
+
+    fn sign(&self, _: &[u8]) -> Result<Vec<u8>, SignerErrors> {
+        Ok(vec![0; 32])
     }
 }
 
@@ -250,4 +271,62 @@ fn the_header_built_is_the_one_signed() {
     );
 
     assert_eq!(signed_header(&without), r#"{"alg":"HS256"}"#);
+}
+
+/// The `kid` of the header: the one given by hand, or else the one of the key that signs (RFC 7515
+/// §4.1.4, RFC 7517 §4.5), or none when neither names one.
+#[test]
+fn the_kid_written_is_the_one_given_or_else_the_one_of_the_key() {
+    let secret = |kid: &str| {
+        let jwk =
+            format!(r#"{{"kty":"oct",{kid}"k":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}}"#);
+
+        Jwk::read_secret(jwk.as_bytes())
+            .unwrap()
+            .bind_expected(SigningAlgorithm::Hs256)
+            .unwrap()
+    };
+
+    let named = secret(r#""kid":"2026-12","#);
+
+    let by_key = Jws::signer().compact().payload("{}").sign(&named).unwrap();
+
+    let by_hand = Jws::signer()
+        .compact()
+        .headers()
+        .kid("by-hand")
+        .payload("{}")
+        .sign(&named)
+        .unwrap();
+
+    let by_none = Jws::signer()
+        .compact()
+        .payload("{}")
+        .sign(&secret(""))
+        .unwrap();
+
+    assert_eq!(signed_header(&by_key), r#"{"alg":"HS256","kid":"2026-12"}"#);
+
+    assert_eq!(
+        signed_header(&by_hand),
+        r#"{"alg":"HS256","kid":"by-hand"}"#
+    );
+
+    assert_eq!(signed_header(&by_none), r#"{"alg":"HS256"}"#);
+}
+
+/// A signer of yours answers any `kid`: one the reader of this crate would refuse is never signed,
+/// as one given by hand never is.
+#[test]
+fn a_kid_of_the_key_the_reader_refuses_is_never_signed() {
+    for (kid, refused) in [
+        ("", KidErrors::Empty),
+        (" k", KidErrors::SpaceAtEdge),
+        ("a\nb", KidErrors::NotPrintableAscii),
+    ] {
+        let signed =
+            CompactSigning::new(ProtectedHeader::default(), b"{}".to_vec()).sign(&NamesKid(kid));
+
+        assert_eq!(signed, Err(SigningErrors::Kid(refused)), "{kid:?}");
+    }
 }

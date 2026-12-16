@@ -4,6 +4,8 @@ use base64ct::Base64;
 
 use base64ct::Encoding as _;
 
+use crate::jwk::Kid;
+
 use crate::json::Member;
 
 use crate::base64url::encode;
@@ -21,16 +23,28 @@ use crate::header::ExtraParamErrors;
 use super::signing_errors::SigningErrors;
 
 /// The protected header as it is signed: the caller's, checked first, `alg`, the one of the key,
-/// `jwk`, its public key when asked for (RFC 7515 §4.1.3), and `b64`, the one of the payload as it
-/// is signed. In the order of the names: the members of a JSON object have none of their own (RFC
-/// 8259 §4).
+/// `kid`, the caller's or else the one of the key (RFC 7515 §4.1.4), `jwk`, its public key when
+/// asked for (RFC 7515 §4.1.3), and `b64`, the one of the payload as it is signed. In the order of
+/// the names: the members of a JSON object have none of their own (RFC 8259 §4).
 pub(crate) fn header_json(
     alg: SigningAlgorithm,
+    kid: Option<&str>,
     jwk: Option<&PublicMembers>,
     b64: bool,
     header: &ProtectedHeader,
 ) -> Result<String, SigningErrors> {
     header.validate::<SigningErrors>()?;
+
+    // The key's own is held to the rules of the caller's: a signer of yours can answer any text.
+    let kid = match header.kid.as_deref() {
+        Some(kid) => Some(kid),
+
+        None => match kid {
+            Some(kid) => Kid::read(kid.to_owned()).map(|_| Some(kid))?,
+
+            None => None,
+        },
+    };
 
     // Standard base64, not base64url (RFC 7515 §4.1.6).
     let x5c = header.x5c.as_ref().map(|chain| {
@@ -48,7 +62,7 @@ pub(crate) fn header_json(
         ("alg", Some(alg.name())),
         ("typ", header.typ),
         ("cty", header.cty),
-        ("kid", header.kid.as_deref()),
+        ("kid", kid),
         ("jku", header.jku.as_deref()),
         ("x5u", header.x5u.as_deref()),
         ("x5t", x5t.as_deref()),

@@ -14,6 +14,10 @@ impl Signer for AnyBoundSecret {
         AnyBoundSecret::alg(self)
     }
 
+    fn kid(&self) -> Option<&str> {
+        AnyBoundSecret::kid(self)
+    }
+
     fn sign(&self, signing_input: &[u8]) -> Result<Vec<u8>, SignerErrors> {
         match self {
             Self::Hs256(jwk) => jwk.key().sign(signing_input),

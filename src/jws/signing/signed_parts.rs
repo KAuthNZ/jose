@@ -14,9 +14,10 @@ use super::signed_payload::SignedPayload;
 
 use super::signature_len::check_signature_len;
 
-/// A JWS signed, each part in base64url: the protected header with the `alg` of the key, and its
-/// `jwk` when asked for, and the signature over it and the payload. Each serialization puts
-/// together the parts it carries; the payload, the one that carries it.
+/// A JWS signed, each part in base64url: the protected header with the `alg` of the key, its `kid`
+/// when the header names none, and its `jwk` when asked for, and the signature over it and the
+/// payload. Each serialization puts together the parts it carries; the payload, the one that
+/// carries it.
 pub(crate) struct SignedParts {
     pub(crate) header: String,
 
@@ -37,7 +38,7 @@ impl SignedParts {
     {
         let alg = key.alg();
 
-        let header = encode(header_json(alg, jwk, payload.b64(), header)?.as_bytes());
+        let header = encode(header_json(alg, key.kid(), jwk, payload.b64(), header)?.as_bytes());
 
         // JWS Signing Input (RFC 7515 §5.1, RFC 7797 §3).
         let input = [header.as_bytes(), payload.as_bytes()].join(&b'.');
