@@ -59,7 +59,7 @@ impl CompactSigning {
     /// let token = Jws::signer()
     ///     .compact()
     ///     .payload("Example of Ed25519 signing")
-    ///     .sign_embedding_jwk(jwk.key())?;
+    ///     .sign_embedding_jwk(&jwk)?;
     ///
     /// let headers = Jws::verifier(&token).compact()?.headers();
     ///

@@ -59,10 +59,8 @@ impl JwkSet<Secret> {
     ///
     /// let token = Jws::signer()
     ///     .compact()
-    ///     .headers()
-    ///     .kid("2026-11")
     ///     .payload("signed before the rotation")
-    ///     .sign(old.key())?;
+    ///     .sign(&old)?;
     ///
     /// let headers = Jws::verifier(&token).compact()?.headers();
     ///

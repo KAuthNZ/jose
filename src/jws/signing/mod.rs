@@ -9,6 +9,8 @@ mod compact;
 
 mod backends;
 
+mod bound_jwk;
+
 mod header_json;
 
 mod jws_signing;

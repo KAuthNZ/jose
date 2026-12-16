@@ -315,6 +315,63 @@ fn the_kid_written_is_the_one_given_or_else_the_one_of_the_key() {
     assert_eq!(signed_header(&by_none), r#"{"alg":"HS256"}"#);
 }
 
+/// A JWK bound by its type signs with its `kid`, alone or embedding its public key: the key
+/// `key()` hands over has none.
+#[test]
+fn a_jwk_bound_by_its_type_signs_with_its_kid() {
+    // RFC 8037 A.1, with a kid.
+    let private = Jwk::read_private(
+        concat!(
+            r#"{"kty":"OKP","crv":"Ed25519","kid":"2026-12","#,
+            r#""x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo","#,
+            r#""d":"nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"}"#,
+        )
+        .as_bytes(),
+    )
+    .unwrap()
+    .bind::<Ed25519>()
+    .unwrap();
+
+    let secret = Jwk::read_secret(
+        br#"{"kty":"oct","kid":"2026-11","k":"AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}"#,
+    )
+    .unwrap()
+    .bind::<Hs256>()
+    .unwrap();
+
+    let by_private = Jws::signer()
+        .compact()
+        .payload("{}")
+        .sign(&private)
+        .unwrap();
+
+    let embedding = Jws::signer()
+        .compact()
+        .payload("{}")
+        .sign_embedding_jwk(&private)
+        .unwrap();
+
+    let by_secret = Jws::signer().compact().payload("{}").sign(&secret).unwrap();
+
+    assert_eq!(
+        signed_header(&by_private),
+        r#"{"alg":"Ed25519","kid":"2026-12"}"#
+    );
+
+    assert_eq!(
+        signed_header(&embedding),
+        concat!(
+            r#"{"alg":"Ed25519","jwk":{"crv":"Ed25519","kty":"OKP","#,
+            r#""x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"},"kid":"2026-12"}"#,
+        )
+    );
+
+    assert_eq!(
+        signed_header(&by_secret),
+        r#"{"alg":"HS256","kid":"2026-11"}"#
+    );
+}
+
 /// A signer of yours answers any `kid`: one the reader of this crate would refuse is never signed,
 /// as one given by hand never is.
 #[test]

@@ -22,6 +22,8 @@ mod unbound_material;
 
 mod into_private_json;
 
+mod jwk_public_members;
+
 mod key_public_members;
 
 mod key_private_members;
