@@ -18,10 +18,6 @@ use super::support::expected;
 
 use kauthnz_jose::jws::Verifier;
 
-use kauthnz_jose::jwk::AnyBoundPublic;
-
-use kauthnz_jose::jwk::AnyBoundSecret;
-
 const VECTORS: &str = include_str!("../../../testdata/wycheproof/json_web_signature_test.json");
 
 /// Valid for Wycheproof, refused here.
@@ -72,45 +68,14 @@ fn opened(group: &Value, token: &str) -> Result<(), Box<dyn Error>> {
     let Some(public) = group.get("public") else {
         let secret = group.get("private").ok_or("no private")?;
 
-        return match Jwk::read_secret(secret.to_string().as_bytes())?.bind_declared()? {
-            AnyBoundSecret::Hs256(jwk) => verified(token, jwk.key()),
+        let jwk = Jwk::read_secret(secret.to_string().as_bytes())?.bind_declared()?;
 
-            AnyBoundSecret::Hs384(jwk) => verified(token, jwk.key()),
-
-            AnyBoundSecret::Hs512(jwk) => verified(token, jwk.key()),
-        };
+        return verified(token, &jwk);
     };
 
-    match Jwk::read_public(public.to_string().as_bytes())?.bind_declared()? {
-        AnyBoundPublic::Es256(jwk) => verified(token, jwk.key()),
+    let jwk = Jwk::read_public(public.to_string().as_bytes())?.bind_declared()?;
 
-        AnyBoundPublic::Es384(jwk) => verified(token, jwk.key()),
-
-        AnyBoundPublic::Es512(jwk) => verified(token, jwk.key()),
-
-        AnyBoundPublic::Rs256(jwk) => verified(token, jwk.key()),
-
-        AnyBoundPublic::Rs384(jwk) => verified(token, jwk.key()),
-
-        AnyBoundPublic::Rs512(jwk) => verified(token, jwk.key()),
-
-        AnyBoundPublic::Ps256(jwk) => verified(token, jwk.key()),
-
-        AnyBoundPublic::Ps384(jwk) => verified(token, jwk.key()),
-
-        AnyBoundPublic::Ps512(jwk) => verified(token, jwk.key()),
-
-        AnyBoundPublic::Ed25519(jwk) => verified(token, jwk.key()),
-
-        #[cfg(feature = "ml-dsa")]
-        AnyBoundPublic::MlDsa44(jwk) => verified(token, jwk.key()),
-
-        #[cfg(feature = "ml-dsa")]
-        AnyBoundPublic::MlDsa65(jwk) => verified(token, jwk.key()),
-
-        #[cfg(feature = "ml-dsa")]
-        AnyBoundPublic::MlDsa87(jwk) => verified(token, jwk.key()),
-    }
+    verified(token, &jwk)
 }
 
 /// Whether `test` opens here: as Wycheproof says, but where they part.
