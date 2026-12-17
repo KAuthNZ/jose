@@ -1,7 +1,23 @@
 [package]
 name = "kauthnz-jose"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "JWS, JWK and JWT where the algorithm belongs to the key"
+repository = "https://github.com/KAuthNZ/jose"
+readme = "README.md"
+keywords = ["jose", "jwt", "jws", "jwk", "oauth"]
+categories = ["cryptography", "authentication"]
+
+# What a dependent builds and nothing else: the tests and their vectors, 9 MiB of them, stay in the
+# repository.
+include = ["/src", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT"]
+
+# Not every feature: `rust_crypto` and `aws-lc-rs` are one backend or the other. `docsrs` labels
+# what only a feature brings.
+[package.metadata.docs.rs]
+features = ["ml-dsa", "x509"]
+rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["rust_crypto"]

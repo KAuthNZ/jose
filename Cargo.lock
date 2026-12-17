@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "kauthnz-jose"
-version = "0.0.1"
+version = "0.1.0"
 dependencies = [
  "aws-lc-rs",
  "base64ct",
