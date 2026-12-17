@@ -6,6 +6,14 @@ use super::errors::BindErrors;
 /// that exist implement it, so `bind` to any other does not compile.
 ///
 /// `pub` in a module that can't be named from outside the crate, as `Holds`.
+#[diagnostic::on_unimplemented(
+    message = "a JWK can't be bound as `{Self}`: its mode and the algorithm don't go together",
+    label = "not an algorithm of this mode",
+    note = "a public or private JWK binds to an asymmetric algorithm: RS*, PS*, ES256, ES384, \
+            ES512, Ed25519 or ML-DSA",
+    note = "a secret JWK binds to HS256, HS384 or HS512",
+    note = "ES256K and Ed448 are not implemented, and ML-DSA needs the `ml-dsa` feature"
+)]
 pub trait Bound: Holds {
     type From;
 

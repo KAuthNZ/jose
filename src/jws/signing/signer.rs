@@ -5,6 +5,13 @@ use crate::jwa::SigningAlgorithm;
 /// What signs the signing input of a JWS (RFC 7515 §5.1): a key of this crate, or a signer of
 /// your own. Asked once for each signature, the alg it answers is the one the header gets and
 /// the one its signature is held to.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't sign",
+    label = "not a signer",
+    note = "a public key only verifies: sign with its private key",
+    note = "a JWK signs once it is bound to an algorithm, with `bind` or `bind_expected`",
+    note = "a key held elsewhere, in an HSM or a KMS, signs through an implementation of `Signer`"
+)]
 pub trait Signer {
     /// The one alg it signs as.
     fn alg(&self) -> SigningAlgorithm;

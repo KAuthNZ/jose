@@ -29,6 +29,12 @@ use super::verifier_errors::VerifierErrors;
 ///     }
 /// }
 /// ```
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` can't verify",
+    label = "not a verifier",
+    note = "a private key only signs: verify with its public key, `public()`",
+    note = "a JWK verifies once it is bound to an algorithm, with `bind` or `bind_expected`"
+)]
 pub trait Verifier: Sealed {
     /// The one alg it verifies.
     fn alg(&self) -> SigningAlgorithm;
