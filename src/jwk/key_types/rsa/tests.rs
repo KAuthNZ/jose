@@ -1,20 +1,26 @@
-use crypto_bigint::NonZero;
-
-use crypto_bigint::BoxedUint;
-
 use crate::base64url;
 
 use super::RsaErrors;
 
-use super::super::public_side::PublicSide;
+use crate::key::material::RsaKeyErrors;
 
-use super::RsaPublicKey;
+use crate::key::material::PublicSide;
 
-use super::RsaPrivateKey;
+use super::read_public;
+
+use super::read_private;
+
+use crate::key::material::RsaPublicKey;
+
+use crate::key::material::RsaPrivateKey;
 
 use super::RsaPrivateKeyMembers;
 
+use super::super::private_members::Exports;
+
 use super::super::public_members::Publishes;
+
+use super::super::classification::ClassificationErrors;
 
 // RFC 7517 §A.2, taken from the text of the RFC.
 const N: &str = "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw";
@@ -32,8 +38,6 @@ const DP: &str = "G4sPXkc6Ya9y8oJW9_ILj4xuppu0lzi_H7VTkS8xj5SdX3coE0oimYwxIi2emT
 const DQ: &str = "s9lAH9fggBsoFR8Oac2R_E2gw282rT2kGOAhvIllETE1efrA6huUUvMfBcMpn8lqeW6vzznYY5SSQF7pMdC_agI3nG8Ibp1BUb0JUiraRNqUfLhcQb_d9GF4Dh7e74WbRsobRonujTYN1xCaP6TO61jvWrX-L18txXw494Q_cgk";
 
 const QI: &str = "GyM_p6JrXySiz1toFgKbWV-JdI3jQ4ypu9rbMWx3rQJBfmt0FoYzgUIZEVFEcOqwemRN81zoDAaa-Bk0KWNGDjJHZDdDmFhW3AN7lI-puxk_mHZGJ11rxyR8O55XLSe3SPmRfKwZI6yU24ZxvQKFYItdldUKGzO6Ia6zTKhAVRU";
-
-const SECRET_NAMES: [&str; 6] = ["d", "p", "q", "dp", "dq", "qi"];
 
 /// The members of RFC 7517 §A.2 as owned strings, so a test can change one.
 #[derive(Clone)]
@@ -92,8 +96,8 @@ impl Members {
         }
     }
 
-    fn private(&self) -> Result<RsaPrivateKey, RsaErrors> {
-        RsaPrivateKey::read(RsaPrivateKeyMembers {
+    fn private(&self) -> Result<RsaPrivateKey, ClassificationErrors> {
+        read_private(RsaPrivateKeyMembers {
             n: &self.n,
             e: &self.e,
             d: &self.d,
@@ -106,8 +110,13 @@ impl Members {
     }
 }
 
-fn public(n: &str, e: &str) -> Result<RsaPublicKey, RsaErrors> {
-    RsaPublicKey::read(n, e)
+/// What the family refuses about how the key is written.
+fn rsa(error: RsaErrors) -> ClassificationErrors {
+    ClassificationErrors::Rsa(error)
+}
+
+fn public(n: &str, e: &str) -> Result<RsaPublicKey, ClassificationErrors> {
+    read_public(n, e)
 }
 
 fn decoded(member: &str) -> Vec<u8> {
@@ -118,40 +127,9 @@ fn b64(bytes: &[u8]) -> String {
     base64url::encode(bytes)
 }
 
-/// `member` with the lowest bit of its last byte flipped.
-fn flipped(member: &str) -> String {
-    let mut bytes = decoded(member);
-
-    if let Some(last) = bytes.last_mut() {
-        *last ^= 1;
-    }
-
-    b64(&bytes)
-}
-
 /// `member` with a zero byte in front: the same number, another encoding.
 fn zero_prefixed(member: &str) -> String {
     b64(&[&[0u8][..], &decoded(member)].concat())
-}
-
-fn int(member: &str) -> BoxedUint {
-    BoxedUint::from_be_slice(&decoded(member), 4096).unwrap()
-}
-
-/// `value` as a Base64urlUInt: big endian, leading zeros stripped.
-fn uint(value: &BoxedUint) -> String {
-    let bytes = value.to_be_bytes();
-
-    let start = bytes
-        .iter()
-        .position(|byte| *byte != 0)
-        .unwrap_or(bytes.len());
-
-    b64(bytes.get(start..).unwrap())
-}
-
-fn less_one(prime: &str) -> BoxedUint {
-    int(prime).wrapping_sub(BoxedUint::one_with_precision(4096))
 }
 
 #[test]
@@ -197,7 +175,7 @@ fn a_member_is_canonical_base64url() {
 
             assert_eq!(
                 refused,
-                Some(RsaErrors::InvalidEncoding(name)),
+                Some(rsa(RsaErrors::InvalidEncoding(name))),
                 "{name}: {bad}"
             );
         }
@@ -227,7 +205,7 @@ fn a_member_is_a_positive_integer_without_leading_zeros() {
 
             assert_eq!(
                 refused,
-                Some(RsaErrors::InvalidInteger(name)),
+                Some(rsa(RsaErrors::InvalidInteger(name))),
                 "{name}: {bad}"
             );
         }
@@ -235,163 +213,38 @@ fn a_member_is_a_positive_integer_without_leading_zeros() {
 }
 
 #[test]
-fn the_modulus_has_from_2048_to_4096_bits() {
-    let n = decoded(N);
-
-    // 2040 bits.
-    let short = b64(n.get(1..).unwrap());
-
-    assert_eq!(public(&short, E).err(), Some(RsaErrors::TooShort));
-
-    // 2047 bits.
-    let mut top_clear = n.clone();
-
-    if let Some(first) = top_clear.first_mut() {
-        *first &= 0x7f;
-    }
-
-    assert_eq!(public(&b64(&top_clear), E).err(), Some(RsaErrors::TooShort));
-
-    // 4096 and 4097 bits, odd.
-    let mut max = vec![0xffu8; 512];
-
-    assert!(public(&b64(&max), E).is_ok());
-
-    max.insert(0, 0x01);
-
-    assert_eq!(public(&b64(&max), E).err(), Some(RsaErrors::TooLong));
-
-    // Refused before its bits are counted.
+fn what_the_key_is_comes_through_as_its_kind() {
+    // Every rule of the material is tested in keys: here, only that its refusal is not said as
+    // one of how the JWK is written.
     assert_eq!(
-        public(&b64(&vec![0xffu8; 100_000]), E).err(),
-        Some(RsaErrors::TooLong)
+        public(N, "Aw").err(),
+        Some(ClassificationErrors::RsaKey(
+            RsaKeyErrors::UnsupportedExponent
+        ))
+    );
+
+    assert_eq!(
+        Members::rfc().with("d", N.to_owned()).private().err(),
+        Some(ClassificationErrors::RsaKey(RsaKeyErrors::KeyMismatch))
     );
 }
 
 #[test]
-fn the_modulus_is_odd() {
-    let mut n = decoded(N);
-
-    if let Some(last) = n.last_mut() {
-        *last &= 0xfe;
-    }
-
-    assert_eq!(public(&b64(&n), E).err(), Some(RsaErrors::EvenModulus));
-}
-
-#[test]
-fn the_public_exponent_is_65537() {
-    // e = 3 is the exponent of the forgeries of Bleichenbacher 2006.
-    for e in ["Aw", "AQAA", "AQAC", "_w", "AQABAQ"] {
-        assert_eq!(
-            public(N, e).err(),
-            Some(RsaErrors::UnsupportedExponent),
-            "{e}"
-        );
-    }
-}
-
-#[test]
-fn every_secret_member_belongs_to_the_key() {
-    for name in SECRET_NAMES {
-        let members = Members::rfc();
-
-        let changed = flipped(members.get(name));
-
-        assert_eq!(
-            members.with(name, changed).private().err(),
-            Some(RsaErrors::KeyMismatch),
-            "{name}"
-        );
-    }
-}
-
-#[test]
-fn p_and_q_in_each_others_place_are_not_the_key() {
-    let members = Members::rfc()
-        .with("p", Q.to_owned())
-        .with("q", P.to_owned());
-
-    assert_eq!(members.private().err(), Some(RsaErrors::KeyMismatch));
-}
-
-#[test]
-fn d_is_below_the_modulus() {
-    let members = Members::rfc().with("d", N.to_owned());
-
-    assert_eq!(members.private().err(), Some(RsaErrors::KeyMismatch));
-}
-
-#[test]
-fn the_private_members_are_of_this_modulus() {
-    // Another modulus of the same size: the private members are of another key.
-    let mut n = decoded(N);
-
-    if let Some(byte) = n.get_mut(100) {
-        *byte ^= 0x10;
-    }
-
-    let members = Members::rfc().with("n", b64(&n));
-
-    assert_eq!(members.private().err(), Some(RsaErrors::KeyMismatch));
-}
-
-#[test]
-fn the_public_rules_hold_for_a_private_key() {
-    assert_eq!(
-        Members::rfc().with("e", "Aw".to_owned()).private().err(),
-        Some(RsaErrors::UnsupportedExponent)
-    );
-}
-
-#[test]
-fn d_agrees_with_dp_and_with_dq() {
-    // Odd, below n and long enough, so the backend takes it: only the check of d refuses it.
-    let off_p = int(D).wrapping_add(less_one(Q));
+fn an_rsa_private_key_writes_the_members_of_rfc_7517_a_2() {
+    let members = Members::rfc().private().unwrap().private_members().unwrap();
 
     assert_eq!(
-        Members::rfc().with("d", uint(&off_p)).private().err(),
-        Some(RsaErrors::KeyMismatch)
+        members.iter().collect::<Vec<_>>(),
+        [
+            ("d", D),
+            ("dp", DP),
+            ("dq", DQ),
+            ("e", E),
+            ("kty", "RSA"),
+            ("n", N),
+            ("p", P),
+            ("q", Q),
+            ("qi", QI),
+        ]
     );
-
-    let off_q = int(D).wrapping_add(less_one(P));
-
-    assert_eq!(
-        Members::rfc().with("d", uint(&off_q)).private().err(),
-        Some(RsaErrors::KeyMismatch)
-    );
-}
-
-#[test]
-fn d_dp_and_dq_that_agree_but_are_not_the_inverse_of_e_are_refused() {
-    // Consistent with each other, so only a signature checked against n and e refuses them.
-    let d = int(D).wrapping_add(BoxedUint::from_be_slice(&[2], 4096).unwrap());
-
-    let dp = d.rem(&NonZero::new(less_one(P)).unwrap());
-
-    let dq = d.rem(&NonZero::new(less_one(Q)).unwrap());
-
-    let members = Members::rfc()
-        .with("d", uint(&d))
-        .with("dp", uint(&dp))
-        .with("dq", uint(&dq));
-
-    assert_eq!(members.private().err(), Some(RsaErrors::KeyMismatch));
-}
-
-#[test]
-fn dp_dq_and_qi_are_compared_and_not_only_read() {
-    // The backend computes them from d, p and q: one of the JWK that is off by one is still
-    // refused.
-    for name in ["dp", "dq", "qi"] {
-        let members = Members::rfc();
-
-        let off = uint(&int(members.get(name)).wrapping_add(BoxedUint::one_with_precision(4096)));
-
-        assert_eq!(
-            members.with(name, off).private().err(),
-            Some(RsaErrors::KeyMismatch),
-            "{name}"
-        );
-    }
 }

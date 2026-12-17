@@ -1,17 +1,63 @@
 [package]
 name = "kauthnz-jose"
-version = "0.0.1"
+version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+description = "JWS, JWK and JWT where the algorithm belongs to the key"
+repository = "https://github.com/KAuthNZ/jose"
+readme = "README.md"
+keywords = ["jose", "jwt", "jws", "jwk", "oauth"]
+categories = ["cryptography", "authentication"]
+
+# What a dependent builds and nothing else: the tests and their vectors, 9 MiB of them, stay in the
+# repository.
+include = ["/src", "/README.md", "/LICENSE-APACHE", "/LICENSE-MIT"]
+
+# Not every feature: `rust_crypto` and `aws-lc-rs` are one backend or the other. `docsrs` labels
+# what only a feature brings.
+[package.metadata.docs.rs]
+features = ["ml-dsa", "x509"]
+rustdoc-args = ["--cfg", "docsrs"]
+
+[features]
+default = ["rust_crypto"]
+
+# The backend that signs and verifies, one or the other and never both: RustCrypto, the default,
+# or aws-lc through aws-lc-rs, with `default-features = false`. The RustCrypto crates read and
+# check every key with either, so what one backend refuses the other refuses too. ML-DSA signs and
+# verifies with its own crate under both.
+rust_crypto = []
+
+aws-lc-rs = ["dep:aws-lc-rs"]
+
+# AKP keys and ML-DSA-44, ML-DSA-65 and ML-DSA-87 (RFC 9964). Off unless asked for: its backend
+# has never been audited.
+ml-dsa = ["dep:ml-dsa"]
+
+# The `x5c` of a public JWK (RFC 7517 §4.7): its certificates read, and the key of the first one
+# proven to be the key of the JWK, as the self-signed mutual-TLS client authentication of
+# RFC 8705 §2.2 registers them. No chain is validated against any authority.
+x509 = ["dep:x509-cert"]
 
 # Without `derive`: each type writes and reads itself through its own name, so the text lives
 # in one place.
 [dependencies.serde]
-version = "1.0.229"
+version = "1.0.230"
 
 # Every JOSE header, JWK and claims set is read through it, with its own checks on top for repeated
 # member names.
 [dependencies.serde_json]
 version = "1.0.154"
+
+# Whether a StringOrURI with a `:` is a URI (RFC 7519 §2), by the grammar of RFC 3986 and not by
+# the URL Standard of WHATWG, which takes spaces, bare non-ASCII and a `%` with no hex digits.
+# `UriStr` needs no allocation. `memchr` for the search of its delimiters: already in the tree
+# through serde_json.
+[dependencies.iri-string]
+version = "0.7.15"
+default-features = false
+features = ["memchr"]
 
 # Constant time with respect to the contents, for the secret members of a JWK.
 [dependencies.base64ct]
@@ -25,28 +71,38 @@ default-features = false
 features = ["alloc"]
 
 # Ed25519, read so that only a key a real signer could have is accepted: small and mixed order
-# refused, and its secret wiped on drop.
+# refused, and its secret wiped on drop. `fast`, one of its defaults, for the multiples of the base
+# point written into the binary and read in constant time: a signature in less than half the time.
 [dependencies.ed25519-dalek]
 version = "3.0.0"
 default-features = false
-features = ["zeroize"]
+features = ["zeroize", "fast"]
 
 # P-256, P-384 and P-521: a point read only when it is on its curve, and a `d` only when it is the
-# one of that point.
+# one of that point. `precomputed-tables` for the multiples of the generator, computed once per
+# process and read in constant time: a P-256 signature in a third of the time. `std` is what
+# computes them once.
 [dependencies.p256]
 version = "0.14.0"
 default-features = false
-features = ["ecdsa"]
+features = ["ecdsa", "precomputed-tables", "std"]
 
 [dependencies.p384]
 version = "0.14.0"
 default-features = false
-features = ["ecdsa"]
+features = ["ecdsa", "precomputed-tables", "std"]
 
 [dependencies.p521]
-version = "0.14.0"
+version = "0.14.1"
 default-features = false
-features = ["ecdsa"]
+features = ["ecdsa", "precomputed-tables", "std"]
+
+# The signing key of the three curves as the backend keeps it, `d` with its public key: computed
+# once when the key is made, not again on every signature.
+[dependencies.ecdsa]
+version = "0.17.1"
+default-features = false
+features = ["algorithm"]
 
 # The coordinates of the three curves, read and written through one generic path.
 [dependencies.elliptic-curve]
@@ -54,10 +110,12 @@ version = "0.14.3"
 default-features = false
 
 # The backend of RSA keys. RUSTSEC-2023-0071 (Marvin) lists 0.10.0 as patched: constant-time
-# arithmetic through crypto-bigint, and its private keys wiped on drop.
+# arithmetic through crypto-bigint, and its private keys wiped on drop. `pkcs1v15` for RS256,
+# RS384 and RS512; PSS needs no feature.
 [dependencies.rsa]
 version = "0.10.0"
 default-features = false
+features = ["pkcs1v15"]
 
 # To compare in constant time the dp, dq and qi of a JWK with the ones the backend computes.
 # Already in the tree through elliptic-curve and rsa.
@@ -66,17 +124,58 @@ version = "0.7.11"
 default-features = false
 features = ["alloc", "zeroize"]
 
-# SHA-256 for JWK thumbprints (RFC 7638). Already in the tree through ed25519-dalek, p256, p384,
-# p521 and rsa.
+# SHA-256 for JWK thumbprints (RFC 7638), and the hashes of HS256, HS384 and HS512, whose state
+# comes from the key and is wiped on drop. `oid` for the DigestInfo of RS256, RS384 and RS512
+# (RFC 8017 §9.2). Already in the tree through ed25519-dalek, p256, p384, p521 and rsa.
 [dependencies.sha2]
 version = "0.11.1"
 default-features = false
+features = ["zeroize", "oid"]
+
+# HS256, HS384 and HS512 (RFC 7518 §3.2), over the same digest 0.11 as sha2. `zeroize` reaches the
+# buffers through digest; the states keyed by the secret are the ones of sha2.
+[dependencies.hmac]
+version = "0.13.0"
+features = ["zeroize"]
 
 # Randomness for generated keys, straight from the operating system on every platform it builds
 # for. `SysRng` is the TryCryptoRng of rand_core 0.10, the one rand_core already in the tree.
 [dependencies.getrandom]
 version = "0.4.3"
 features = ["sys_rng"]
+
+# ML-DSA (FIPS 204), only with the feature of the same name: never audited, as its README says.
+# `alloc` keeps its keys on the heap, which on the stack would be up to 102 KiB for a private key
+# of ML-DSA-87, and lets a private key keep its public one; `zeroize` wipes the seed and the
+# expanded key on drop, which it does not by default; `rand_core` for the hedged signing, its
+# randomness from the `SysRng` above. Neither `pkcs8` nor a `getrandom` of its own.
+[dependencies.ml-dsa]
+version = "0.1.2"
+optional = true
+default-features = false
+features = ["alloc", "zeroize", "rand_core"]
+
+# aws-lc, only with the feature of the same name: what signs and verifies RS*, PS*, ES*, Ed25519
+# and HS* in place of the RustCrypto crates. Each key is handed to it once, when the key is made,
+# and kept as aws-lc keeps it.
+[dependencies.aws-lc-rs]
+version = "1.20.0"
+optional = true
+default-features = false
+features = ["aws-lc-sys", "alloc"]
+
+# X.509 certificates, only with the feature of the same name, each parsed as strict DER. Without
+# its defaults: neither `pem` nor `std`, and never `builder`, the only one that brings SHA-1 in.
+[dependencies.x509-cert]
+version = "0.3.1"
+optional = true
+default-features = false
+
+# Only for the tests and the doc examples: claims read as a type of yours, derived as an
+# application derives it. The library itself never derives.
+[dev-dependencies.serde]
+version = "1.0.230"
+features = ["derive"]
 
 [lints.rust]
 unsafe_code = "forbid"

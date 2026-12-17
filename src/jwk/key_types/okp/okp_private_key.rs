@@ -1,16 +1,20 @@
 use crate::jwa::Curve;
 
+use super::decoding;
+
 use super::curve::okp_curve;
 
 use super::errors::OkpErrors;
 
-use super::super::duplicate::Duplicate;
+use crate::key::material::Duplicate;
 
-use super::super::public_side::PublicSide;
+use crate::key::material::PublicSide;
 
 use super::okp_public_key::OkpPublicKey;
 
-use super::ed25519_private_key::Ed25519PrivateKey;
+use crate::key::material::Ed25519PrivateKey;
+
+use super::super::classification::ClassificationErrors;
 
 /// The private key of an OKP JWK (RFC 8037 §2), with its public key: each curve keeps both, so
 /// they can't be of different curves.
@@ -23,11 +27,17 @@ pub enum OkpPrivateKey {
 
 impl OkpPrivateKey {
     /// `crv`, `x` and `d` as they came in the JWK.
-    pub(in crate::jwk) fn read(crv: &str, x: &str, d: &str) -> Result<Self, OkpErrors> {
+    pub(in crate::jwk) fn read(crv: &str, x: &str, d: &str) -> Result<Self, ClassificationErrors> {
         Ok(match okp_curve(crv)? {
-            Curve::Ed25519 => Self::Ed25519(Ed25519PrivateKey::read(x, d)?),
+            Curve::Ed25519 => {
+                let x = decoding::x(x)?;
 
-            _ => return Err(OkpErrors::UnsupportedCurve),
+                let d = decoding::d(d)?;
+
+                Self::Ed25519(Ed25519PrivateKey::from_bytes(&x, &d)?)
+            }
+
+            _ => return Err(OkpErrors::UnsupportedCurve.into()),
         })
     }
 

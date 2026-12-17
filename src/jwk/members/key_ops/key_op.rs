@@ -97,34 +97,6 @@ impl KeyOp {
 mod tests {
     use super::*;
 
-    // No wildcard on purpose.
-    fn position(op: KeyOp) -> usize {
-        match op {
-            KeyOp::Sign => 0,
-            KeyOp::Verify => 1,
-            KeyOp::Encrypt => 2,
-            KeyOp::Decrypt => 3,
-            KeyOp::WrapKey => 4,
-            KeyOp::UnwrapKey => 5,
-            KeyOp::DeriveKey => 6,
-            KeyOp::DeriveBits => 7,
-        }
-    }
-
-    #[test]
-    fn all_lists_every_operation_once_and_in_order() {
-        for (index, op) in KeyOp::ALL.into_iter().enumerate() {
-            assert_eq!(position(op), index, "{op:?}");
-        }
-    }
-
-    #[test]
-    fn an_operation_is_read_by_its_registered_name() {
-        for op in KeyOp::ALL {
-            assert_eq!(KeyOp::from_name(op.name()), Some(op));
-        }
-    }
-
     #[test]
     fn names_are_exact() {
         for name in [

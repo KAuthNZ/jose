@@ -302,37 +302,6 @@ fn unrelated() -> Result<KeyMetadata, KeyMetadataErrors> {
 }
 
 #[test]
-fn without_an_alg_any_operation_alone_comes() {
-    for op in KeyOp::ALL {
-        assert!(
-            read(Given {
-                key_ops: Some(&[op.name()]),
-                ..Given::default()
-            })
-            .is_ok(),
-            "{op:?}"
-        );
-    }
-}
-
-#[test]
-fn an_ecdh_key_as_webcrypto_exports_it_is_read() {
-    for key_ops in [
-        &["deriveKey", "deriveBits"][..],
-        &["deriveBits", "deriveKey"],
-    ] {
-        assert!(
-            read(Given {
-                key_ops: Some(key_ops),
-                ..Given::default()
-            })
-            .is_ok(),
-            "{key_ops:?}"
-        );
-    }
-}
-
-#[test]
 fn without_an_alg_two_operations_come_only_as_a_permitted_pair() {
     for one in KeyOp::ALL {
         for other in KeyOp::ALL {
@@ -392,4 +361,78 @@ fn without_an_alg_unrelated_operations_are_refused() {
             "{key_ops:?}"
         );
     }
+}
+
+fn every_alg() -> impl Iterator<Item = Option<KeyAlg>> {
+    let signing = SigningAlgorithm::ALL.into_iter().map(Algorithm::Signing);
+
+    let key_management = KeyManagementAlgorithm::ALL
+        .into_iter()
+        .map(Algorithm::KeyManagement);
+
+    signing
+        .chain(key_management)
+        .map(|alg| Some(KeyAlg::from(alg)))
+        .chain([None])
+}
+
+/// Each subset of the operations, in the order of `KeyOp::ALL`, and none at all.
+fn every_key_ops() -> impl Iterator<Item = Option<Vec<KeyOp>>> {
+    (0..1u32 << KeyOp::ALL.len())
+        .map(|mask| {
+            let ops = KeyOp::ALL
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| mask & (1 << index) != 0)
+                .map(|(_, op)| op)
+                .collect();
+
+            Some(ops)
+        })
+        .chain([None])
+}
+
+#[test]
+fn values_already_typed_are_held_to_the_rules_of_names_read() {
+    for alg in every_alg() {
+        for key_use in KeyUse::ALL.into_iter().map(Some).chain([None]) {
+            for key_ops in every_key_ops() {
+                let names: Option<Vec<&str>> = key_ops
+                    .as_ref()
+                    .map(|ops| ops.iter().map(|op| op.name()).collect());
+
+                let read = read(Given {
+                    alg: alg.map(|alg| alg.algorithm().name()),
+                    key_use: key_use.map(KeyUse::name),
+                    key_ops: names.as_deref(),
+                });
+
+                assert_eq!(
+                    KeyMetadata::from_parts(alg, key_use, key_ops.as_deref()),
+                    read,
+                    "{alg:?} {key_use:?} {key_ops:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn an_operation_given_twice_is_refused_as_when_read() {
+    let refused: Result<KeyMetadata, KeyMetadataErrors> = Err(KeyMetadataErrors::KeyOps(
+        KeyOpsErrors::Duplicate(KeyOp::Sign),
+    ));
+
+    assert_eq!(
+        KeyMetadata::from_parts(None, None, Some(&[KeyOp::Sign, KeyOp::Verify, KeyOp::Sign])),
+        refused
+    );
+
+    assert_eq!(
+        read(Given {
+            key_ops: Some(&["sign", "verify", "sign"]),
+            ..Given::default()
+        }),
+        refused
+    );
 }

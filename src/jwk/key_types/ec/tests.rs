@@ -1,3 +1,5 @@
+use p256::NistP256;
+
 use p384::NistP384;
 
 use p521::NistP521;
@@ -16,11 +18,19 @@ use crate::jwa::Curve;
 
 use super::EcErrors;
 
+use crate::key::material::EcCurveErrors;
+
 use super::EcPublicKey;
 
 use super::EcPrivateKey;
 
+use super::super::private_members::Exports;
+
 use super::super::public_members::Publishes;
+
+use super::super::private_members::PrivateMembers;
+
+use super::super::classification::ClassificationErrors;
 
 // RFC 7517 §A.1 and §A.2: the same P-256 key, public and private.
 const X: &str = "MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4";
@@ -28,43 +38,6 @@ const X: &str = "MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4";
 const Y: &str = "4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM";
 
 const D: &str = "870MB6gfuTJ4HtUnUvYMyJpr5eUZNP4Bk43bVdj3eAE";
-
-/// The prime of the field of P-256, big endian (SEC 2 §2.4.2).
-const P256_P: &str = "ffffffff00000001000000000000000000000000ffffffffffffffffffffffff";
-
-/// The order of the group of P-256, big endian (SEC 2 §2.4.2).
-const P256_N: &str = "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551";
-
-fn unhex(text: &str) -> Vec<u8> {
-    (0..text.len() / 2)
-        .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap())
-        .collect()
-}
-
-/// `a - b` as big endian numbers of the same length, `a >= b`.
-fn sub(a: &[u8], b: &[u8]) -> Vec<u8> {
-    let mut borrow = 0i16;
-
-    let mut out: Vec<u8> = a
-        .iter()
-        .rev()
-        .zip(b.iter().rev())
-        .map(|(x, y)| {
-            let mut diff = *x as i16 - *y as i16 - borrow;
-
-            borrow = (diff < 0) as i16;
-
-            if diff < 0 {
-                diff += 256;
-            }
-
-            diff as u8
-        })
-        .collect();
-
-    out.reverse();
-    out
-}
 
 fn b64(bytes: &[u8]) -> String {
     base64url::encode(bytes)
@@ -74,11 +47,16 @@ fn decoded(member: &str) -> Vec<u8> {
     base64url::decode(member).unwrap()
 }
 
-fn public(crv: &str, x: &str, y: &str) -> Result<EcPublicKey, EcErrors> {
+/// What the family refuses about how the key is written.
+fn ec(error: EcErrors) -> ClassificationErrors {
+    ClassificationErrors::Ec(error)
+}
+
+fn public(crv: &str, x: &str, y: &str) -> Result<EcPublicKey, ClassificationErrors> {
     EcPublicKey::read(crv, x, y)
 }
 
-fn private(crv: &str, x: &str, y: &str, d: &str) -> Result<EcPrivateKey, EcErrors> {
+fn private(crv: &str, x: &str, y: &str, d: &str) -> Result<EcPrivateKey, ClassificationErrors> {
     EcPrivateKey::read(crv, x, y, d)
 }
 
@@ -95,6 +73,37 @@ where
         .as_affine();
 
     (b64(&point.x()), b64(&point.y()), b64(&d))
+}
+
+/// `(x, y, d)` of a key of curve `C` whose `d` starts with two zero bytes.
+fn key_with_leading_zeros<C>() -> (String, String, String)
+where
+    C: CurveArithmetic,
+{
+    let mut d = vec![0x11; C::FieldBytesSize::USIZE];
+
+    for byte in d.iter_mut().take(2) {
+        *byte = 0;
+    }
+
+    let point = *SecretKey::<C>::from_slice(&d)
+        .unwrap()
+        .public_key()
+        .as_affine();
+
+    (b64(&point.x()), b64(&point.y()), b64(&d))
+}
+
+/// What the material of any curve exports: the enum is of what was read unbound.
+fn exported(private: &EcPrivateKey) -> PrivateMembers {
+    match private {
+        EcPrivateKey::P256(key) => key.private_members(),
+
+        EcPrivateKey::P384(key) => key.private_members(),
+
+        EcPrivateKey::P521(key) => key.private_members(),
+    }
+    .unwrap()
 }
 
 #[test]
@@ -153,13 +162,13 @@ fn a_crv_that_is_not_registered_is_unknown() {
     ] {
         assert_eq!(
             public(crv, X, Y).err(),
-            Some(EcErrors::UnknownCurve),
+            Some(ec(EcErrors::UnknownCurve)),
             "{crv:?}"
         );
 
         assert_eq!(
             private(crv, X, Y, D).err(),
-            Some(EcErrors::UnknownCurve),
+            Some(ec(EcErrors::UnknownCurve)),
             "{crv:?}"
         );
     }
@@ -170,13 +179,13 @@ fn a_crv_of_okp_is_foreign() {
     for crv in ["Ed25519", "Ed448", "X25519", "X448"] {
         assert_eq!(
             public(crv, X, Y).err(),
-            Some(EcErrors::ForeignCurve),
+            Some(ec(EcErrors::ForeignCurve)),
             "{crv}"
         );
 
         assert_eq!(
             private(crv, X, Y, D).err(),
-            Some(EcErrors::ForeignCurve),
+            Some(ec(EcErrors::ForeignCurve)),
             "{crv}"
         );
     }
@@ -186,12 +195,12 @@ fn a_crv_of_okp_is_foreign() {
 fn secp256k1_is_not_read() {
     assert_eq!(
         public("secp256k1", X, Y).err(),
-        Some(EcErrors::UnsupportedCurve)
+        Some(ec(EcErrors::UnsupportedCurve))
     );
 
     assert_eq!(
         private("secp256k1", X, Y, D).err(),
-        Some(EcErrors::UnsupportedCurve)
+        Some(ec(EcErrors::UnsupportedCurve))
     );
 }
 
@@ -207,13 +216,13 @@ fn a_coordinate_is_canonical_base64url() {
     for bad in [padded.as_str(), standard.as_str(), spaced.as_str(), "*"] {
         assert_eq!(
             public("P-256", bad, Y).err(),
-            Some(EcErrors::InvalidEncoding("x")),
+            Some(ec(EcErrors::InvalidEncoding("x"))),
             "{bad}"
         );
 
         assert_eq!(
             public("P-256", X, bad).err(),
-            Some(EcErrors::InvalidEncoding("y")),
+            Some(ec(EcErrors::InvalidEncoding("y"))),
             "{bad}"
         );
     }
@@ -231,13 +240,13 @@ fn a_coordinate_has_exactly_the_size_of_the_field() {
     for bad in [shorter.as_str(), longer.as_str(), ""] {
         assert_eq!(
             public("P-256", bad, Y).err(),
-            Some(EcErrors::InvalidLength("x")),
+            Some(ec(EcErrors::InvalidLength("x"))),
             "{bad}"
         );
 
         assert_eq!(
             public("P-256", X, bad).err(),
-            Some(EcErrors::InvalidLength("y")),
+            Some(ec(EcErrors::InvalidLength("y"))),
             "{bad}"
         );
     }
@@ -245,49 +254,8 @@ fn a_coordinate_has_exactly_the_size_of_the_field() {
     // A P-256 point is not a P-384 one: the size is the curve's, not the input's.
     assert_eq!(
         public("P-384", X, Y).err(),
-        Some(EcErrors::InvalidLength("x"))
+        Some(ec(EcErrors::InvalidLength("x")))
     );
-}
-
-#[test]
-fn a_point_off_the_curve_is_refused() {
-    // The start of the invalid curve attacks: a point of another curve, sent as one of this one.
-    let mut y = decoded(Y);
-
-    if let Some(last) = y.last_mut() {
-        *last ^= 1;
-    }
-
-    assert_eq!(
-        public("P-256", X, &b64(&y)).err(),
-        Some(EcErrors::NotOnCurve)
-    );
-
-    assert_eq!(
-        private("P-256", X, &b64(&y), D).err(),
-        Some(EcErrors::NotOnCurve)
-    );
-
-    let zero = b64(&[0u8; 32]);
-
-    assert_eq!(
-        public("P-256", &zero, &zero).err(),
-        Some(EcErrors::NotOnCurve)
-    );
-}
-
-#[test]
-fn a_coordinate_at_or_above_the_prime_is_refused() {
-    // x + p would be the same x modulo p: two encodings of one point.
-    let p = b64(&unhex(P256_P));
-
-    let max = b64(&[0xffu8; 32]);
-
-    for bad in [p.as_str(), max.as_str()] {
-        assert_eq!(public("P-256", bad, Y).err(), Some(EcErrors::NotOnCurve));
-
-        assert_eq!(public("P-256", X, bad).err(), Some(EcErrors::NotOnCurve));
-    }
 }
 
 #[test]
@@ -296,7 +264,7 @@ fn d_is_canonical_base64url_of_the_size_of_the_curve() {
 
     assert_eq!(
         private("P-256", X, Y, &padded).err(),
-        Some(EcErrors::InvalidEncoding("d"))
+        Some(ec(EcErrors::InvalidEncoding("d")))
     );
 
     // RFC 7518 §6.2.2.1: the full size of the order, leading zeros kept.
@@ -309,50 +277,37 @@ fn d_is_canonical_base64url_of_the_size_of_the_curve() {
     for bad in [shorter.as_str(), longer.as_str(), ""] {
         assert_eq!(
             private("P-256", X, Y, bad).err(),
-            Some(EcErrors::InvalidLength("d")),
+            Some(ec(EcErrors::InvalidLength("d"))),
             "{bad}"
         );
     }
 }
 
 #[test]
-fn d_is_from_1_to_the_order_minus_1() {
-    let zero = b64(&[0u8; 32]);
+fn what_the_key_is_comes_through_as_its_curve() {
+    // Every rule of the material is tested in keys: here, only that its refusal is not said as
+    // one of how the JWK is written.
+    let mut y = decoded(Y);
 
-    let n = b64(&unhex(P256_N));
-
-    let max = b64(&[0xffu8; 32]);
-
-    for bad in [zero.as_str(), n.as_str(), max.as_str()] {
-        assert_eq!(
-            private("P-256", X, Y, bad).err(),
-            Some(EcErrors::InvalidSecret),
-            "{bad}"
-        );
+    if let Some(last) = y.last_mut() {
+        *last ^= 1;
     }
-}
 
-#[test]
-fn d_of_another_key_is_refused() {
-    // Signing with one key and publishing another.
+    assert_eq!(
+        public("P-256", X, &b64(&y)).err(),
+        Some(ClassificationErrors::EcCurve(EcCurveErrors::NotOnCurve))
+    );
+
+    assert_eq!(
+        private("P-256", X, Y, &b64(&[0u8; 32])).err(),
+        Some(ClassificationErrors::EcCurve(EcCurveErrors::InvalidSecret))
+    );
+
     let (_, _, other) = key_of::<p256::NistP256>(0x22);
 
     assert_eq!(
         private("P-256", X, Y, &other).err(),
-        Some(EcErrors::KeyMismatch)
-    );
-}
-
-#[test]
-fn the_other_point_of_the_same_x_is_not_the_key_of_d() {
-    // (x, p - y) is on the curve too: only the check against d tells them apart.
-    let minus_y = b64(&sub(&unhex(P256_P), &decoded(Y)));
-
-    assert!(public("P-256", X, &minus_y).is_ok());
-
-    assert_eq!(
-        private("P-256", X, &minus_y, D).err(),
-        Some(EcErrors::KeyMismatch)
+        Some(ClassificationErrors::EcCurve(EcCurveErrors::KeyMismatch))
     );
 }
 
@@ -406,4 +361,40 @@ fn a_p521_coordinate_keeps_its_leading_zero_byte() {
             .iter()
             .any(|(name, value)| name == "x" && value == x)
     );
+}
+
+#[test]
+fn a_p256_private_key_writes_the_members_of_rfc_7517_a_2() {
+    let members = exported(&private("P-256", X, Y, D).unwrap());
+
+    assert_eq!(
+        members.iter().collect::<Vec<_>>(),
+        [
+            ("crv", "P-256"),
+            ("d", D),
+            ("kty", "EC"),
+            ("x", X),
+            ("y", Y)
+        ]
+    );
+}
+
+#[test]
+fn d_is_written_the_full_size_of_its_field_leading_zeros_kept() {
+    for (crv, size, (x, y, d)) in [
+        ("P-256", 32, key_with_leading_zeros::<NistP256>()),
+        ("P-384", 48, key_with_leading_zeros::<NistP384>()),
+        ("P-521", 66, key_with_leading_zeros::<NistP521>()),
+    ] {
+        let members = exported(&private(crv, &x, &y, &d).unwrap());
+
+        let written = members
+            .iter()
+            .find(|(name, _)| *name == "d")
+            .map(|(_, value)| value);
+
+        assert_eq!(written, Some(d.as_str()), "{crv}");
+
+        assert_eq!(decoded(&d).len(), size, "{crv}");
+    }
 }

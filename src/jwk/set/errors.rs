@@ -53,6 +53,11 @@ pub enum JwkSetErrors {
     DuplicateKid {
         index: usize,
     },
+
+    /// The entry at `index` is of an asymmetric `kty`, in a set of secrets.
+    NotASecret {
+        index: usize,
+    },
 }
 
 impl fmt::Display for JwkSetErrors {
@@ -91,6 +96,13 @@ impl fmt::Display for JwkSetErrors {
 
             Self::DuplicateKid { index } => {
                 write!(f, "JWK Set key {index} repeats the kid of another key")
+            }
+
+            Self::NotASecret { index } => {
+                write!(
+                    f,
+                    "JWK Set entry {index} is not a secret key, in a set of secrets"
+                )
             }
         }
     }

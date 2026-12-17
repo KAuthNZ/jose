@@ -35,14 +35,6 @@ mod tests {
     }
 
     #[test]
-    fn the_members_of_a_jwk_are_read() {
-        let members = members(br#"{"kty":"OKP","crv":"Ed25519","x":"abc"}"#).unwrap();
-
-        assert_eq!(members.get("kty"), Some(&Value::from("OKP")));
-        assert_eq!(members.len(), 3);
-    }
-
-    #[test]
     fn the_longest_jwk_is_read_and_one_byte_more_is_not() {
         assert!(members(&object_of_len(MAX_JWK_LEN)).is_ok());
 

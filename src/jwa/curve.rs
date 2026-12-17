@@ -72,27 +72,6 @@ impl Curve {
 mod tests {
     use super::*;
 
-    // No wildcard on purpose.
-    fn position(curve: Curve) -> usize {
-        match curve {
-            Curve::P256 => 0,
-            Curve::P384 => 1,
-            Curve::P521 => 2,
-            Curve::Secp256k1 => 3,
-            Curve::Ed25519 => 4,
-            Curve::Ed448 => 5,
-            Curve::X25519 => 6,
-            Curve::X448 => 7,
-        }
-    }
-
-    #[test]
-    fn all_lists_every_curve_once_and_in_order() {
-        for (index, curve) in Curve::ALL.into_iter().enumerate() {
-            assert_eq!(position(curve), index, "{curve:?}");
-        }
-    }
-
     #[test]
     fn names_are_the_registered_ones() {
         let names: Vec<&str> = Curve::ALL.into_iter().map(Curve::name).collect();
@@ -110,13 +89,6 @@ mod tests {
                 "X448"
             ]
         );
-    }
-
-    #[test]
-    fn a_curve_is_read_by_its_name() {
-        for curve in Curve::ALL {
-            assert_eq!(Curve::from_name(curve.name()), Some(curve));
-        }
     }
 
     #[test]

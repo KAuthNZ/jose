@@ -1,31 +1,37 @@
 use std::collections::BTreeMap;
 
-use crate::json::write_object;
+use crate::jwa::Algorithm;
+
+use crate::json::Member;
+
+use crate::json::write_members;
 
 use crate::jwk::mode::HoldsAlg;
 
-use crate::jwk::members::KeyUse;
+use crate::jwk::members::KeyAlg;
 
 use crate::jwk::key_types::Publishes;
 
 use super::jwk::Jwk;
 
-use super::holds::Holds;
+use super::jwk_holds::JwkHolds;
 
 impl<M> Jwk<M>
 where
-    M: Holds + HoldsAlg,
+    M: JwkHolds + HoldsAlg,
     M::Held: Publishes,
 {
     /// The JWK of its public key, to publish: the public members of its family, its `kid` and,
-    /// if it is bound, the `alg` it is bound to and `"use": "sig"`, both from its type. Of a
-    /// private key too, without what makes it private: what is written is what it publishes,
-    /// never a secret member.
+    /// if it is bound, the `alg` it is bound to and the `use` of that algorithm, both from its
+    /// type, and its `key_ops` on the public side. Of a private key too, without what makes it
+    /// private: what is written is what it publishes, never a secret member.
     ///
     /// `use` because a set with signing and encryption keys needs it on every key (OpenID Connect
-    /// Discovery §3); never `key_ops` with it (RFC 7517 §4.3). What was read with the key and
-    /// not kept is not written: an unbound key has no `alg` nor `use`, whatever it declared. In
-    /// the order of the names, without whitespace.
+    /// Discovery §3). `key_ops` with it only where it was declared: RFC 7517 §4.3 says they
+    /// SHOULD NOT come together, but both are judged against the algorithm, so they never
+    /// contradict. An unbound key has no `alg`, no `use` and no `key_ops`, whatever it declared:
+    /// without an algorithm there is no public side to write them on. In the order of the names,
+    /// without whitespace.
     ///
     /// ```
     /// use kauthnz_jose::jwa::Ed25519;
@@ -59,18 +65,36 @@ where
     pub fn to_public_json(&self) -> String {
         let public = self.held.public_members();
 
-        let mut members: BTreeMap<&str, &str> = public.iter().collect();
+        let mut members: BTreeMap<&str, Member<'_>> = public
+            .iter()
+            .map(|(name, value)| (name, Member::Text(value)))
+            .collect();
 
         if let Some(kid) = &self.kid {
-            members.insert("kid", kid.as_str());
+            members.insert("kid", Member::Text(kid.as_str()));
         }
 
         if let Some(alg) = M::ALG {
-            members.insert("alg", alg.name());
+            let bound = KeyAlg::from(Algorithm::Signing(alg));
 
-            members.insert("use", KeyUse::Signature.name());
+            members.insert("alg", Member::Text(alg.name()));
+
+            members.insert("use", Member::Text(bound.key_use().name()));
+
+            if let Some(ops) = &self.key_ops
+                && let Some(done) = bound.public_operations()
+            {
+                let names = ops
+                    .public_side(done)
+                    .ops()
+                    .iter()
+                    .map(|op| op.name())
+                    .collect();
+
+                members.insert("key_ops", Member::List(names));
+            }
         }
 
-        write_object(&members)
+        write_members(&members)
     }
 }

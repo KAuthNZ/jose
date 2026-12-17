@@ -1,51 +1,43 @@
-use crate::jwk::key::Holds;
+use crate::key::Public;
 
-use crate::jwk::mode::Public;
-
-use crate::jwk::mode::Private;
+use crate::key::Private;
 
 use crate::jwk::key_types::AnyPublicKey;
 
 use crate::jwk::key_types::AnyPrivateKey;
 
-use crate::jwk::key_types::RsaPublicKey;
+use crate::key::material::RsaPublicKey;
 
-use crate::jwk::key_types::RsaPrivateKey;
+use crate::key::material::RsaPrivateKey;
 
 use super::bound::Bound;
+
+use super::errors::BindErrors;
 
 /// The same key for every RSA algorithm: the algorithm only picks the hash and the padding, so a
 /// key bound to one holds what it holds bound to any other.
 macro_rules! rsa_bound {
     ($($alg:ident),+ $(,)?) => {$(
-        impl Holds for Public<crate::jwa::$alg> {
-            type Held = RsaPublicKey;
-        }
-
         impl Bound for Public<crate::jwa::$alg> {
             type From = AnyPublicKey;
 
-            fn take(material: AnyPublicKey) -> Option<RsaPublicKey> {
+            fn take(material: AnyPublicKey) -> Result<RsaPublicKey, BindErrors> {
                 match material {
-                    AnyPublicKey::Rsa(key) => Some(key),
+                    AnyPublicKey::Rsa(key) => Ok(key),
 
-                    _ => None,
+                    _ => Err(BindErrors::MaterialAndCandidates),
                 }
             }
-        }
-
-        impl Holds for Private<crate::jwa::$alg> {
-            type Held = RsaPrivateKey;
         }
 
         impl Bound for Private<crate::jwa::$alg> {
             type From = AnyPrivateKey;
 
-            fn take(material: AnyPrivateKey) -> Option<RsaPrivateKey> {
+            fn take(material: AnyPrivateKey) -> Result<RsaPrivateKey, BindErrors> {
                 match material {
-                    AnyPrivateKey::Rsa(key) => Some(key),
+                    AnyPrivateKey::Rsa(key) => Ok(key),
 
-                    _ => None,
+                    _ => Err(BindErrors::MaterialAndCandidates),
                 }
             }
         }

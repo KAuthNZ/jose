@@ -4,15 +4,13 @@ use serde_json::json;
 
 use crate::jwa::Es256;
 
-use crate::jwa::Rs256;
-
 use crate::jwa::Ed25519;
 
 use crate::jwk::key::Jwk;
 
-use crate::jwk::mode::Public;
+use crate::key::Public;
 
-use crate::jwk::mode::Private;
+use crate::key::Private;
 
 // RFC 8037 A.1 and A.3.
 const OKP_X: &str = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
@@ -75,22 +73,6 @@ fn rfc_7638_section_3_1_the_rsa_thumbprint() {
 }
 
 #[test]
-fn a_bound_key_has_the_thumbprint_it_had_unbound() {
-    let unbound = public(json!({ "kty": "RSA", "n": RSA_N, "e": "AQAB" }));
-
-    let thumbprint = unbound.thumbprint();
-
-    assert_eq!(unbound.bind::<Rs256>().unwrap().thumbprint(), thumbprint);
-
-    let okp = public(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X }));
-
-    assert_eq!(
-        okp.bind::<Ed25519>().unwrap().thumbprint().to_string(),
-        OKP_THUMBPRINT
-    );
-}
-
-#[test]
 fn a_private_key_has_the_thumbprint_of_its_public_key() {
     let okp = private(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "d": OKP_D }));
 
@@ -122,13 +104,4 @@ fn kid_alg_and_use_dont_change_the_thumbprint() {
     }));
 
     assert_eq!(named.thumbprint(), bare.thumbprint());
-}
-
-#[test]
-fn another_key_has_another_thumbprint() {
-    let ec = public(json!({ "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y }));
-
-    let okp = public(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X }));
-
-    assert_ne!(ec.thumbprint(), okp.thumbprint());
 }

@@ -14,8 +14,39 @@ use crate::jwk::key_types::Publishes;
 pub struct Thumbprint([u8; 32]);
 
 impl Thumbprint {
-    /// The thumbprint of `key`: of what it publishes, nothing else.
-    pub(in crate::jwk) fn of<K>(key: &K) -> Self
+    /// The thumbprint of `key`: of what it publishes, nothing else. A private key has the one of
+    /// its public key; a secret has none, it would be the hash of the secret itself. Passed as
+    /// it is to [`JwkBuilder::set_kid`](crate::jwk::JwkBuilder::set_kid), it is the `kid` of the
+    /// key being built.
+    ///
+    /// ```
+    /// use kauthnz_jose::jwa::Es256;
+    ///
+    /// use kauthnz_jose::key::Key;
+    ///
+    /// use kauthnz_jose::key::Private;
+    ///
+    /// use kauthnz_jose::jwk::Thumbprint;
+    ///
+    /// let key = Key::<Private<Es256>>::generate()?;
+    ///
+    /// assert_eq!(Thumbprint::of(&key), Thumbprint::of(&key.public()));
+    /// # Ok::<(), kauthnz_jose::key::GenerateErrors>(())
+    /// ```
+    ///
+    /// ```compile_fail,E0277
+    /// use kauthnz_jose::jwa::Hs256;
+    ///
+    /// use kauthnz_jose::key::Key;
+    ///
+    /// use kauthnz_jose::key::Secret;
+    ///
+    /// use kauthnz_jose::jwk::Thumbprint;
+    ///
+    /// let thumbprint = Thumbprint::of(&Key::<Secret<Hs256>>::generate()?);
+    /// # Ok::<(), kauthnz_jose::key::GenerateErrors>(())
+    /// ```
+    pub fn of<K>(key: &K) -> Self
     where
         K: Publishes,
     {

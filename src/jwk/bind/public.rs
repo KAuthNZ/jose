@@ -18,9 +18,20 @@ use crate::jwa::Ps512;
 
 use crate::jwa::Ed25519;
 
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa44;
+
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa65;
+
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa87;
+
+use crate::key::Key;
+
 use crate::jwk::key::Jwk;
 
-use crate::jwk::mode::Public;
+use crate::key::Public;
 
 use crate::jwa::SigningAlgorithm;
 
@@ -33,6 +44,8 @@ use crate::jwk::key_types::AnyPublicKey;
 use super::bound::Bound;
 
 use super::admits::admits;
+
+use super::declared::declared;
 
 use super::errors::BindErrors;
 
@@ -78,15 +91,20 @@ impl Jwk<Public> {
         let UnboundMaterial {
             material,
             candidates,
+            ..
         } = self.held;
 
         admits::<A>(&candidates)?;
 
-        let held = Public::<A>::take(material).ok_or(BindErrors::MaterialAndCandidates)?;
+        let held = Public::<A>::take(material)?;
 
         Ok(Jwk {
+            held: Key::from_held(held),
+
             kid: self.kid,
-            held,
+            key_ops: self.key_ops,
+            #[cfg(feature = "x509")]
+            certificates: self.certificates,
         })
     }
 
@@ -120,11 +138,28 @@ impl Jwk<Public> {
                 Err(BindErrors::NotACandidate)
             }
 
-            SigningAlgorithm::Es256k
-            | SigningAlgorithm::Ed448
-            | SigningAlgorithm::MlDsa44
-            | SigningAlgorithm::MlDsa65
-            | SigningAlgorithm::MlDsa87 => Err(BindErrors::Unsupported),
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa44 => self.bind::<MlDsa44>().map(AnyBoundPublic::MlDsa44),
+
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa65 => self.bind::<MlDsa65>().map(AnyBoundPublic::MlDsa65),
+
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa87 => self.bind::<MlDsa87>().map(AnyBoundPublic::MlDsa87),
+
+            #[cfg(not(feature = "ml-dsa"))]
+            SigningAlgorithm::MlDsa44 | SigningAlgorithm::MlDsa65 | SigningAlgorithm::MlDsa87 => {
+                Err(BindErrors::Unsupported)
+            }
+
+            SigningAlgorithm::Es256k | SigningAlgorithm::Ed448 => Err(BindErrors::Unsupported),
         }
+    }
+
+    /// The key for the algorithm it declared for itself, as `bind_declared` of a private key.
+    pub fn bind_declared(self) -> Result<AnyBoundPublic, BindErrors> {
+        let alg = declared(&self.held)?;
+
+        self.bind_expected(alg)
     }
 }

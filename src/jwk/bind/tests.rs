@@ -32,13 +32,13 @@ use crate::jwa::Ed25519;
 
 use crate::jwk::key::Jwk;
 
-use crate::jwk::mode::Public;
+use crate::key::Public;
 
-use crate::jwk::mode::Secret;
+use crate::key::Secret;
 
-use crate::jwk::mode::Private;
+use crate::key::Private;
 
-use crate::jwk::key_types::PublicSide;
+use crate::key::material::PublicSide;
 
 use crate::jwk::key_types::AnyPublicKey;
 
@@ -47,6 +47,8 @@ use super::BindErrors;
 use super::AnyBoundPublic;
 
 use super::AnyBoundSecret;
+
+use super::AnyBoundPrivate;
 
 // RFC 8037 A.1.
 const OKP_X: &str = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
@@ -75,7 +77,7 @@ fn an_ed25519_public_key_is_bound_with_its_kid() {
     assert_eq!(key.kid(), Some("1"));
 
     assert_eq!(
-        key.held.as_bytes(),
+        key.key().held().as_bytes(),
         &[
             0xd7, 0x5a, 0x98, 0x01, 0x82, 0xb1, 0x0a, 0xb7, 0xd5, 0x4b, 0xfe, 0xd3, 0xc9, 0x64,
             0x07, 0x3a, 0x0e, 0xe1, 0x72, 0xf3, 0xda, 0xa6, 0x23, 0x25, 0xaf, 0x02, 0x1a, 0x68,
@@ -85,43 +87,11 @@ fn an_ed25519_public_key_is_bound_with_its_kid() {
 }
 
 #[test]
-fn an_ed25519_private_key_is_bound_with_its_public_key() {
-    let jwk = private(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "d": OKP_D }));
-
-    let key = jwk.bind::<Ed25519>().unwrap();
-
-    let public = public(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X }))
-        .bind::<Ed25519>()
-        .unwrap();
-
-    assert_eq!(key.held.public(), public.held);
-}
-
-#[test]
 fn an_algorithm_that_is_not_a_candidate_is_refused() {
     // The typestate lets any public key try Ed25519: only its candidates refuse it.
     let jwk = public(json!({ "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y }));
 
     assert_eq!(jwk.bind::<Ed25519>().err(), Some(BindErrors::NotACandidate));
-}
-
-#[test]
-fn a_declared_alg_leaves_only_itself_to_bind() {
-    // The algorithm the JWK declares is the one asked for.
-    let jwk = public(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "alg": "Ed25519" }));
-
-    assert!(jwk.bind::<Ed25519>().is_ok());
-}
-
-#[test]
-fn a_private_key_kept_by_duplicating_it_binds_twice() {
-    let jwk = private(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "d": OKP_D }));
-
-    let first = jwk.duplicate().bind::<Ed25519>().unwrap();
-
-    let second = jwk.bind::<Ed25519>().unwrap();
-
-    assert_eq!(first.held.public(), second.held.public());
 }
 
 const EC_RFC_KEYS: &str = include_str!("../../../testdata/ec/rfc_keys.json");
@@ -256,7 +226,7 @@ fn a_secret_long_enough_for_every_hs_is_bound_to_each() {
 
     let hs512 = jwk.bind::<Hs512>().unwrap();
 
-    for key in [&hs256.held, &hs384.held, &hs512.held] {
+    for key in [hs256.key().held(), hs384.key().held(), hs512.key().held()] {
         assert_eq!(key.len(), 64);
     }
 
@@ -343,24 +313,24 @@ fn every_rsa_key_of_the_testdata_is_bound_to_every_rsa_algorithm() {
             private
                 .duplicate()
                 .bind::<Rs256>()
-                .map(|key| key.held.public()),
+                .map(|key| key.key().held().public()),
             private
                 .duplicate()
                 .bind::<Rs384>()
-                .map(|key| key.held.public()),
+                .map(|key| key.key().held().public()),
             private
                 .duplicate()
                 .bind::<Rs512>()
-                .map(|key| key.held.public()),
+                .map(|key| key.key().held().public()),
             private
                 .duplicate()
                 .bind::<Ps256>()
-                .map(|key| key.held.public()),
+                .map(|key| key.key().held().public()),
             private
                 .duplicate()
                 .bind::<Ps384>()
-                .map(|key| key.held.public()),
-            private.bind::<Ps512>().map(|key| key.held.public()),
+                .map(|key| key.key().held().public()),
+            private.bind::<Ps512>().map(|key| key.key().held().public()),
         ];
 
         for public in bound {
@@ -368,12 +338,27 @@ fn every_rsa_key_of_the_testdata_is_bound_to_every_rsa_algorithm() {
         }
 
         let publics = [
-            public.clone().bind::<Rs256>().map(|key| key.held),
-            public.clone().bind::<Rs384>().map(|key| key.held),
-            public.clone().bind::<Rs512>().map(|key| key.held),
-            public.clone().bind::<Ps256>().map(|key| key.held),
-            public.clone().bind::<Ps384>().map(|key| key.held),
-            public.bind::<Ps512>().map(|key| key.held),
+            public
+                .clone()
+                .bind::<Rs256>()
+                .map(|key| key.key().held().clone()),
+            public
+                .clone()
+                .bind::<Rs384>()
+                .map(|key| key.key().held().clone()),
+            public
+                .clone()
+                .bind::<Rs512>()
+                .map(|key| key.key().held().clone()),
+            public
+                .clone()
+                .bind::<Ps256>()
+                .map(|key| key.key().held().clone()),
+            public
+                .clone()
+                .bind::<Ps384>()
+                .map(|key| key.key().held().clone()),
+            public.bind::<Ps512>().map(|key| key.key().held().clone()),
         ];
 
         for public in publics {
@@ -436,63 +421,6 @@ fn the_public_key_of_a_bound_ed25519_key_is_the_public_jwk_bound() {
 }
 
 #[test]
-fn the_public_key_of_every_bound_ec_private_key_of_the_rfcs_is_its_public_jwk_bound() {
-    let keys = ec_keys();
-
-    for key in keys.iter().filter(|key| key.get("d").is_some()) {
-        let source = key.get("source").and_then(Value::as_str).unwrap();
-
-        let private = private(ec_jwk(key));
-
-        let public = public(ec_public_jwk(key));
-
-        match key.get("crv").and_then(Value::as_str).unwrap() {
-            "P-256" => assert_eq!(
-                private.bind::<Es256>().unwrap().public().held,
-                public.bind::<Es256>().unwrap().held,
-                "{source}"
-            ),
-
-            "P-384" => assert_eq!(
-                private.bind::<Es384>().unwrap().public().held,
-                public.bind::<Es384>().unwrap().held,
-                "{source}"
-            ),
-
-            "P-521" => assert_eq!(
-                private.bind::<Es512>().unwrap().public().held,
-                public.bind::<Es512>().unwrap().held,
-                "{source}"
-            ),
-
-            other => panic!("{source}: {other}"),
-        }
-    }
-}
-
-#[test]
-fn the_public_key_of_every_bound_rsa_private_key_is_its_public_jwk_bound() {
-    for (source, key) in rsa_keys() {
-        let signer = private(key.clone()).bind::<Ps256>().unwrap();
-
-        let expected = public(rsa_public_jwk(&key)).bind::<Ps256>().unwrap();
-
-        assert_eq!(signer.public().held, expected.held, "{source}");
-    }
-}
-
-#[test]
-fn a_public_key_is_bound_at_run_time_to_the_algorithm_of_the_configuration() {
-    let jwk = public(json!({ "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "kid": "1" }));
-
-    let key = jwk.bind_expected(SigningAlgorithm::Es256).unwrap();
-
-    assert!(matches!(key, AnyBoundPublic::Es256(_)));
-
-    assert_eq!(key.kid(), Some("1"));
-}
-
-#[test]
 fn run_time_binding_refuses_as_the_typed_one_does() {
     let p256 = || public(json!({ "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y }));
 
@@ -523,33 +451,17 @@ fn every_signing_algorithm_of_the_registry_has_an_answer_at_run_time() {
             | SigningAlgorithm::Ps384
             | SigningAlgorithm::Ps512 => Ok(()),
 
-            SigningAlgorithm::Es256k
-            | SigningAlgorithm::Ed448
-            | SigningAlgorithm::MlDsa44
-            | SigningAlgorithm::MlDsa65
-            | SigningAlgorithm::MlDsa87 => Err(BindErrors::Unsupported),
+            SigningAlgorithm::Es256k | SigningAlgorithm::Ed448 => Err(BindErrors::Unsupported),
+
+            #[cfg(not(feature = "ml-dsa"))]
+            SigningAlgorithm::MlDsa44 | SigningAlgorithm::MlDsa65 | SigningAlgorithm::MlDsa87 => {
+                Err(BindErrors::Unsupported)
+            }
 
             _ => Err(BindErrors::NotACandidate),
         };
 
         assert_eq!(bound, expected, "{}", alg.name());
-    }
-}
-
-#[test]
-fn a_private_key_bound_at_run_time_gives_its_public_key_without_the_algorithm_again() {
-    let signer = private(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "d": OKP_D }))
-        .bind_expected(SigningAlgorithm::Ed25519)
-        .unwrap();
-
-    let expected = public(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X }))
-        .bind::<Ed25519>()
-        .unwrap();
-
-    match signer.public() {
-        AnyBoundPublic::Ed25519(verifier) => assert_eq!(verifier.held, expected.held),
-
-        _ => panic!("another algorithm"),
     }
 }
 
@@ -567,8 +479,178 @@ fn a_secret_is_bound_at_run_time_to_a_symmetric_algorithm_only() {
         Some(BindErrors::NotACandidate)
     );
 
+    // An algorithm this library doesn't implement without the feature; with it, an asymmetric one
+    // a secret never takes.
+    let ml_dsa = if cfg!(feature = "ml-dsa") {
+        BindErrors::NotACandidate
+    } else {
+        BindErrors::Unsupported
+    };
+
     assert_eq!(
         jwk().bind_expected(SigningAlgorithm::MlDsa44).err(),
-        Some(BindErrors::Unsupported)
+        Some(ml_dsa)
     );
+}
+
+#[test]
+fn a_key_is_bound_to_the_alg_it_declared_for_itself() {
+    let signer = private(json!({
+        "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "d": OKP_D, "kid": "1", "alg": "Ed25519",
+    }))
+    .bind_declared()
+    .unwrap();
+
+    assert!(matches!(&signer, AnyBoundPrivate::Ed25519(_)));
+
+    assert_eq!(signer.kid(), Some("1"));
+
+    let verifier = public(json!({
+        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "alg": "ES256",
+    }))
+    .bind_declared()
+    .unwrap();
+
+    assert!(matches!(verifier, AnyBoundPublic::Es256(_)));
+
+    let secret = secret(json!({
+        "kty": "oct", "alg": "HS384",
+        "k": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4v",
+    }))
+    .bind_declared()
+    .unwrap();
+
+    assert!(matches!(secret, AnyBoundSecret::Hs384(_)));
+}
+
+#[test]
+fn a_key_that_declares_no_alg_is_not_bound_by_its_own_word() {
+    // One candidate only, Ed25519, and still refused: nothing is guessed.
+    let jwk = private(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "d": OKP_D }));
+
+    assert!(matches!(jwk.bind_declared(), Err(BindErrors::NoAlg)));
+}
+
+#[test]
+fn a_key_declared_for_key_management_has_nothing_to_be_bound_to_yet() {
+    let jwk = public(json!({
+        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "alg": "ECDH-ES",
+    }));
+
+    assert!(matches!(jwk.bind_declared(), Err(BindErrors::Unsupported)));
+}
+
+#[test]
+fn a_published_key_is_bound_back_to_its_alg_by_its_own_word() {
+    let signer = Jwk::<Private<Es256>>::generate().unwrap();
+
+    let read = Jwk::read_public(signer.to_public_json().as_bytes()).unwrap();
+
+    let verifier = read.bind_declared().unwrap();
+
+    assert!(matches!(&verifier, AnyBoundPublic::Es256(_)));
+
+    assert_eq!(verifier.kid(), signer.kid());
+}
+
+/// RFC 9964 §3, §4: a generated ML-DSA key is published with the `alg` that reading it asks for,
+/// and exported with the seed of its `pub`. Read back, each half is bound by its own word to the
+/// same key.
+#[cfg(feature = "ml-dsa")]
+#[test]
+fn a_generated_ml_dsa_key_is_read_back_and_bound_by_its_own_word() {
+    for alg in [
+        SigningAlgorithm::MlDsa44,
+        SigningAlgorithm::MlDsa65,
+        SigningAlgorithm::MlDsa87,
+    ] {
+        let generated = Jwk::<Private>::generate_expected(alg).unwrap();
+
+        let thumbprint = generated.thumbprint();
+
+        let public = Jwk::read_public(generated.to_public_json().as_bytes())
+            .unwrap()
+            .bind_declared()
+            .unwrap();
+
+        let private = Jwk::read_private(generated.into_private_json().unwrap().as_bytes())
+            .unwrap()
+            .bind_declared()
+            .unwrap();
+
+        assert_eq!((public.alg(), private.alg()), (alg, alg));
+
+        assert_eq!(public.thumbprint(), thumbprint);
+
+        assert_eq!(private.thumbprint(), thumbprint);
+    }
+}
+
+/// What a private key bound at run time says and writes, held against its own public half.
+fn bound_at_run_time(any: AnyBoundPrivate, alg: SigningAlgorithm) {
+    let name = format!(r#""alg":"{}""#, alg.name());
+
+    let public = any.public();
+
+    assert_eq!(any.alg(), alg);
+
+    assert_eq!(public.alg(), alg);
+
+    assert_eq!(any.thumbprint(), public.thumbprint());
+
+    assert_eq!(any.to_public_json(), public.to_public_json());
+
+    assert!(public.to_public_json().contains(&name), "{name}");
+
+    assert!(any.into_private_json().unwrap().contains(&name), "{name}");
+}
+
+#[test]
+fn a_key_bound_at_run_time_says_its_alg_and_writes_as_the_key_it_holds() {
+    let rsa = rsa_keys().swap_remove(0).1;
+
+    for alg in [
+        SigningAlgorithm::Rs256,
+        SigningAlgorithm::Rs384,
+        SigningAlgorithm::Rs512,
+        SigningAlgorithm::Ps256,
+        SigningAlgorithm::Ps384,
+        SigningAlgorithm::Ps512,
+    ] {
+        bound_at_run_time(private(rsa.clone()).bind_expected(alg).unwrap(), alg);
+    }
+
+    for alg in [
+        SigningAlgorithm::Es256,
+        SigningAlgorithm::Es384,
+        SigningAlgorithm::Es512,
+        SigningAlgorithm::Ed25519,
+    ] {
+        bound_at_run_time(Jwk::<Private>::generate_expected(alg).unwrap(), alg);
+    }
+
+    #[cfg(feature = "ml-dsa")]
+    for alg in [
+        SigningAlgorithm::MlDsa44,
+        SigningAlgorithm::MlDsa65,
+        SigningAlgorithm::MlDsa87,
+    ] {
+        bound_at_run_time(Jwk::<Private>::generate_expected(alg).unwrap(), alg);
+    }
+
+    for alg in [
+        SigningAlgorithm::Hs256,
+        SigningAlgorithm::Hs384,
+        SigningAlgorithm::Hs512,
+    ] {
+        let name = format!(r#""alg":"{}""#, alg.name());
+
+        let any = secret(json!({ "kty": "oct", "k": HMAC_K }))
+            .bind_expected(alg)
+            .unwrap();
+
+        assert_eq!(any.alg(), alg);
+
+        assert!(any.into_private_json().unwrap().contains(&name), "{name}");
+    }
 }

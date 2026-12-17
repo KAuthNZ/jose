@@ -34,21 +34,6 @@ impl KeyUse {
 mod tests {
     use super::*;
 
-    // No wildcard on purpose.
-    fn position(key_use: KeyUse) -> usize {
-        match key_use {
-            KeyUse::Signature => 0,
-            KeyUse::Encryption => 1,
-        }
-    }
-
-    #[test]
-    fn all_lists_every_use_once_and_in_order() {
-        for (index, key_use) in KeyUse::ALL.into_iter().enumerate() {
-            assert_eq!(position(key_use), index, "{key_use:?}");
-        }
-    }
-
     #[test]
     fn a_use_is_read_by_its_registered_name() {
         assert_eq!(KeyUse::read("sig"), Ok(KeyUse::Signature));

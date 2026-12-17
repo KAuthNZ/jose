@@ -18,9 +18,18 @@ use crate::jwa::Ps512;
 
 use crate::jwa::Ed25519;
 
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa44;
+
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa65;
+
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa87;
+
 use crate::jwk::key::Jwk;
 
-use crate::jwk::mode::Private;
+use crate::key::Private;
 
 use crate::jwa::SigningAlgorithm;
 
@@ -28,7 +37,7 @@ use crate::jwk::bind::AnyBoundPrivate;
 
 use super::errors::GenerateErrors;
 
-use super::rsa_modulus::RsaModulus;
+use crate::key::RsaModulus;
 
 impl Jwk<Private> {
     /// A new key for the algorithm the caller expects, chosen at run time from its configuration,
@@ -38,7 +47,7 @@ impl Jwk<Private> {
     /// ```
     /// use kauthnz_jose::jwk::Jwk;
     ///
-    /// use kauthnz_jose::jwk::Private;
+    /// use kauthnz_jose::key::Private;
     ///
     /// use kauthnz_jose::jwa::SigningAlgorithm;
     ///
@@ -74,11 +83,27 @@ impl Jwk<Private> {
                 Err(GenerateErrors::NotForThisMode)
             }
 
-            SigningAlgorithm::Es256k
-            | SigningAlgorithm::Ed448
-            | SigningAlgorithm::MlDsa44
-            | SigningAlgorithm::MlDsa65
-            | SigningAlgorithm::MlDsa87 => Err(GenerateErrors::Unsupported),
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa44 => {
+                Jwk::<Private<MlDsa44>>::generate().map(AnyBoundPrivate::MlDsa44)
+            }
+
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa65 => {
+                Jwk::<Private<MlDsa65>>::generate().map(AnyBoundPrivate::MlDsa65)
+            }
+
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa87 => {
+                Jwk::<Private<MlDsa87>>::generate().map(AnyBoundPrivate::MlDsa87)
+            }
+
+            #[cfg(not(feature = "ml-dsa"))]
+            SigningAlgorithm::MlDsa44 | SigningAlgorithm::MlDsa65 | SigningAlgorithm::MlDsa87 => {
+                Err(GenerateErrors::Unsupported)
+            }
+
+            SigningAlgorithm::Es256k | SigningAlgorithm::Ed448 => Err(GenerateErrors::Unsupported),
         }
     }
 

@@ -2,7 +2,9 @@ use crate::jwa::KeyType;
 
 use crate::jwk::raw::KeyMembers;
 
-use super::super::oct::OctSecretKey;
+use crate::key::material::OctSecretKey;
+
+use super::super::oct::read_secret;
 
 use super::members::required;
 
@@ -12,7 +14,7 @@ use super::members::nothing_left;
 
 use super::errors::ClassificationErrors;
 
-use super::super::duplicate::Duplicate;
+use crate::key::material::Duplicate;
 
 /// A key read as secret: a symmetric one, the whole key in one member. Only `oct` in JOSE.
 pub enum AnySecretKey {
@@ -31,10 +33,14 @@ impl AnySecretKey {
 
                 nothing_left(&material)?;
 
-                Ok(Self::Oct(OctSecretKey::read(&k)?))
+                Ok(Self::Oct(read_secret(&k)?))
             }
 
+            #[cfg(not(feature = "ml-dsa"))]
             KeyType::Akp => Err(ClassificationErrors::UnsupportedKty),
+
+            #[cfg(feature = "ml-dsa")]
+            KeyType::Akp => Err(ClassificationErrors::AsymmetricKty),
 
             KeyType::Ec | KeyType::Okp | KeyType::Rsa => Err(ClassificationErrors::AsymmetricKty),
         }

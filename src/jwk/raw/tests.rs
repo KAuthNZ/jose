@@ -73,7 +73,7 @@ const STRING_MEMBERS: [&str; 6] = ["kid", "alg", "use", "x5u", "x5t", "x5t#S256"
 const ARRAY_MEMBERS: [&str; 2] = ["key_ops", "x5c"];
 
 #[test]
-fn every_member_is_kept_as_it_came() {
+fn every_member_but_the_certificates_is_kept_as_it_came() {
     let mut raw = read(full());
 
     assert_eq!(raw.kty, "EC");
@@ -85,14 +85,6 @@ fn every_member_is_kept_as_it_came() {
     assert_eq!(raw.key_use.as_deref(), Some("sig"));
 
     assert_eq!(raw.key_ops, Some(vec!["verify".to_owned()]));
-
-    assert_eq!(raw.x5u.as_deref(), Some("https://example.com/chain.pem"));
-
-    assert_eq!(raw.x5c, Some(vec!["MIIB".to_owned()]));
-
-    assert_eq!(raw.x5t.as_deref(), Some("dGh1bWI"));
-
-    assert_eq!(raw.x5t_s256.as_deref(), Some("dGh1bWIy"));
 
     assert_eq!(
         raw.material.take("crv").as_deref().map(String::as_str),
@@ -112,7 +104,7 @@ fn only_kty_is_required() {
 
     assert!(raw.kid.is_none() && raw.alg.is_none() && raw.key_use.is_none());
 
-    assert!(raw.key_ops.is_none() && raw.x5c.is_none());
+    assert!(raw.key_ops.is_none());
 
     assert_eq!(raw.material.names().count(), 0);
 

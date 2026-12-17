@@ -10,11 +10,9 @@ use crate::jwa::Es384;
 
 use crate::jwa::Es512;
 
-use crate::jwk::key::Holds;
+use crate::key::Public;
 
-use crate::jwk::mode::Public;
-
-use crate::jwk::mode::Private;
+use crate::key::Private;
 
 use crate::jwk::key_types::EcPublicKey;
 
@@ -24,104 +22,82 @@ use crate::jwk::key_types::EcPrivateKey;
 
 use crate::jwk::key_types::AnyPrivateKey;
 
-use crate::jwk::key_types::EcCurvePublicKey;
+use crate::key::material::EcCurvePublicKey;
 
-use crate::jwk::key_types::EcCurvePrivateKey;
+use crate::key::material::EcCurvePrivateKey;
 
 use super::bound::Bound;
 
-impl Holds for Public<Es256> {
-    type Held = EcCurvePublicKey<NistP256>;
-}
+use super::errors::BindErrors;
 
 impl Bound for Public<Es256> {
     type From = AnyPublicKey;
 
-    fn take(material: AnyPublicKey) -> Option<EcCurvePublicKey<NistP256>> {
+    fn take(material: AnyPublicKey) -> Result<EcCurvePublicKey<NistP256>, BindErrors> {
         match material {
-            AnyPublicKey::Ec(EcPublicKey::P256(key)) => Some(key),
+            AnyPublicKey::Ec(EcPublicKey::P256(key)) => Ok(key),
 
-            _ => None,
+            _ => Err(BindErrors::MaterialAndCandidates),
         }
     }
-}
-
-impl Holds for Private<Es256> {
-    type Held = EcCurvePrivateKey<NistP256>;
 }
 
 impl Bound for Private<Es256> {
     type From = AnyPrivateKey;
 
-    fn take(material: AnyPrivateKey) -> Option<EcCurvePrivateKey<NistP256>> {
+    fn take(material: AnyPrivateKey) -> Result<EcCurvePrivateKey<NistP256>, BindErrors> {
         match material {
-            AnyPrivateKey::Ec(EcPrivateKey::P256(key)) => Some(key),
+            AnyPrivateKey::Ec(EcPrivateKey::P256(key)) => Ok(key),
 
-            _ => None,
+            _ => Err(BindErrors::MaterialAndCandidates),
         }
     }
-}
-
-impl Holds for Public<Es384> {
-    type Held = EcCurvePublicKey<NistP384>;
 }
 
 impl Bound for Public<Es384> {
     type From = AnyPublicKey;
 
-    fn take(material: AnyPublicKey) -> Option<EcCurvePublicKey<NistP384>> {
+    fn take(material: AnyPublicKey) -> Result<EcCurvePublicKey<NistP384>, BindErrors> {
         match material {
-            AnyPublicKey::Ec(EcPublicKey::P384(key)) => Some(key),
+            AnyPublicKey::Ec(EcPublicKey::P384(key)) => Ok(key),
 
-            _ => None,
+            _ => Err(BindErrors::MaterialAndCandidates),
         }
     }
-}
-
-impl Holds for Private<Es384> {
-    type Held = EcCurvePrivateKey<NistP384>;
 }
 
 impl Bound for Private<Es384> {
     type From = AnyPrivateKey;
 
-    fn take(material: AnyPrivateKey) -> Option<EcCurvePrivateKey<NistP384>> {
+    fn take(material: AnyPrivateKey) -> Result<EcCurvePrivateKey<NistP384>, BindErrors> {
         match material {
-            AnyPrivateKey::Ec(EcPrivateKey::P384(key)) => Some(key),
+            AnyPrivateKey::Ec(EcPrivateKey::P384(key)) => Ok(key),
 
-            _ => None,
+            _ => Err(BindErrors::MaterialAndCandidates),
         }
     }
-}
-
-impl Holds for Public<Es512> {
-    type Held = EcCurvePublicKey<NistP521>;
 }
 
 impl Bound for Public<Es512> {
     type From = AnyPublicKey;
 
-    fn take(material: AnyPublicKey) -> Option<EcCurvePublicKey<NistP521>> {
+    fn take(material: AnyPublicKey) -> Result<EcCurvePublicKey<NistP521>, BindErrors> {
         match material {
-            AnyPublicKey::Ec(EcPublicKey::P521(key)) => Some(key),
+            AnyPublicKey::Ec(EcPublicKey::P521(key)) => Ok(key),
 
-            _ => None,
+            _ => Err(BindErrors::MaterialAndCandidates),
         }
     }
-}
-
-impl Holds for Private<Es512> {
-    type Held = EcCurvePrivateKey<NistP521>;
 }
 
 impl Bound for Private<Es512> {
     type From = AnyPrivateKey;
 
-    fn take(material: AnyPrivateKey) -> Option<EcCurvePrivateKey<NistP521>> {
+    fn take(material: AnyPrivateKey) -> Result<EcCurvePrivateKey<NistP521>, BindErrors> {
         match material {
-            AnyPrivateKey::Ec(EcPrivateKey::P521(key)) => Some(key),
+            AnyPrivateKey::Ec(EcPrivateKey::P521(key)) => Ok(key),
 
-            _ => None,
+            _ => Err(BindErrors::MaterialAndCandidates),
         }
     }
 }

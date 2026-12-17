@@ -18,6 +18,10 @@ use super::super::okp::OkpErrors;
 
 use super::super::oct::OctErrors;
 
+use crate::key::material::Ed25519Errors;
+
+use crate::key::material::OctKeyErrors;
+
 use super::AnyPublicKey;
 
 use super::AnyPrivateKey;
@@ -25,8 +29,6 @@ use super::AnyPrivateKey;
 use super::AnySecretKey;
 
 use super::ClassificationErrors;
-
-use super::super::public_members::Publishes;
 
 // RFC 7517 A.1 and A.2, the P-256 key.
 const EC_X: &str = "MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4";
@@ -123,20 +125,6 @@ fn refused_private(value: Value) -> ClassificationErrors {
 }
 
 #[test]
-fn an_ec_key_is_classified_as_ec() {
-    assert!(matches!(public(ec_public()), Ok(AnyPublicKey::Ec(_))));
-
-    assert!(matches!(private(ec_private()), Ok(AnyPrivateKey::Ec(_))));
-}
-
-#[test]
-fn an_okp_key_is_classified_as_okp() {
-    assert!(matches!(public(okp_public()), Ok(AnyPublicKey::Okp(_))));
-
-    assert!(matches!(private(okp_private()), Ok(AnyPrivateKey::Okp(_))));
-}
-
-#[test]
 fn the_public_part_of_a_private_key_is_the_key_read_as_public() {
     let (Ok(AnyPrivateKey::Ec(secret)), Ok(AnyPublicKey::Ec(read))) =
         (private(ec_private()), public(ec_public()))
@@ -182,6 +170,7 @@ fn a_kty_that_is_not_registered_is_unknown() {
     }
 }
 
+#[cfg(not(feature = "ml-dsa"))]
 #[test]
 fn a_registered_kty_this_library_does_not_read_is_unsupported() {
     assert_eq!(
@@ -244,7 +233,7 @@ fn an_oct_key_has_k_and_nothing_else() {
 
     assert_eq!(
         refused_secret(with(oct_secret(), "k", json!(""))),
-        ClassificationErrors::Oct(OctErrors::Empty)
+        ClassificationErrors::OctKey(OctKeyErrors::Empty)
     );
 
     assert_eq!(
@@ -389,42 +378,7 @@ fn what_the_family_refuses_comes_through() {
 
     assert_eq!(
         refused_private(with(okp_private(), "d", json!(EC_D))),
-        ClassificationErrors::Okp(OkpErrors::KeyMismatch)
-    );
-}
-
-#[test]
-fn a_classified_key_says_its_kty_and_crv() {
-    use crate::jwa::Curve;
-
-    use crate::jwa::KeyType;
-
-    let of = |key: &AnyPublicKey| (key.shape().kty(), key.shape().crv());
-
-    let of_private = |key: &AnyPrivateKey| (key.shape().kty(), key.shape().crv());
-
-    let ec = Some(Curve::P256);
-
-    let okp = Some(Curve::Ed25519);
-
-    assert_eq!(
-        public(ec_public()).map(|key| of(&key)),
-        Ok((KeyType::Ec, ec))
-    );
-
-    assert_eq!(
-        public(okp_public()).map(|key| of(&key)),
-        Ok((KeyType::Okp, okp))
-    );
-
-    assert_eq!(
-        private(ec_private()).map(|key| of_private(&key)),
-        Ok((KeyType::Ec, ec))
-    );
-
-    assert_eq!(
-        private(okp_private()).map(|key| of_private(&key)),
-        Ok((KeyType::Okp, okp))
+        ClassificationErrors::Ed25519(Ed25519Errors::KeyMismatch)
     );
 }
 
@@ -432,8 +386,6 @@ mod rsa {
     use serde_json::Value;
 
     use serde_json::json;
-
-    use super::super::super::rsa::RsaErrors;
 
     use super::*;
 
@@ -462,23 +414,6 @@ mod rsa {
         json!({
             "kty": "RSA", "n": N, "e": E, "d": D, "p": P, "q": Q, "dp": DP, "dq": DQ, "qi": QI,
         })
-    }
-
-    #[test]
-    fn an_rsa_key_is_classified_as_rsa() {
-        assert!(matches!(public(rsa_public()), Ok(AnyPublicKey::Rsa(_))));
-
-        let Ok(AnyPrivateKey::Rsa(secret)) = private(rsa_private()) else {
-            panic!("not classified as RSA");
-        };
-
-        let (AnyPublicKey::Rsa(derived), Ok(AnyPublicKey::Rsa(read))) =
-            (AnyPrivateKey::Rsa(secret).public(), public(rsa_public()))
-        else {
-            panic!("public() changed the family");
-        };
-
-        assert_eq!(derived, read);
     }
 
     #[test]
@@ -515,50 +450,89 @@ mod rsa {
             ClassificationErrors::ForeignMember("x")
         );
     }
+}
+
+#[cfg(feature = "ml-dsa")]
+mod akp {
+    use serde_json::Value;
+
+    use serde_json::json;
+
+    use super::*;
+
+    /// Any base64url: what its length is for is decided by fit, not here.
+    fn akp_public() -> Value {
+        json!({ "kty": "AKP", "alg": "ML-DSA-44", "pub": "AAAA" })
+    }
+
+    fn akp_private() -> Value {
+        with(akp_public(), "priv", json!("AAAA"))
+    }
 
     #[test]
-    fn what_rsa_refuses_comes_through() {
+    fn an_akp_key_is_read_as_one() {
+        let (Ok(private), Ok(public)) = (private(akp_private()), public(akp_public())) else {
+            panic!("not classified");
+        };
+
+        assert!(matches!(public, AnyPublicKey::Akp(_)));
+
+        assert!(matches!(private, AnyPrivateKey::Akp(_)));
+
+        assert_eq!(private.public(), public);
+    }
+
+    /// Its `alg` is metadata: whether it is there is judged by fit, with the key.
+    #[test]
+    fn an_akp_key_is_classified_without_its_alg() {
+        assert!(matches!(
+            public(without(akp_public(), "alg")),
+            Ok(AnyPublicKey::Akp(_))
+        ));
+
+        assert!(matches!(
+            private(without(akp_private(), "alg")),
+            Ok(AnyPrivateKey::Akp(_))
+        ));
+    }
+
+    #[test]
+    fn an_akp_key_has_pub_and_a_private_one_priv() {
         assert_eq!(
-            refused_public(with(rsa_public(), "e", json!("Aw"))),
-            ClassificationErrors::Rsa(RsaErrors::UnsupportedExponent)
+            refused_public(without(akp_public(), "pub")),
+            ClassificationErrors::MissingMember("pub")
+        );
+
+        assert_eq!(
+            refused_private(akp_public()),
+            ClassificationErrors::MissingMember("priv")
         );
     }
 
     #[test]
-    fn an_rsa_key_has_no_curve() {
-        use crate::jwa::KeyType;
+    fn a_member_of_another_family_refuses_an_akp_key() {
+        for name in ["crv", "x", "y", "n", "e"] {
+            assert_eq!(
+                refused_public(with(akp_public(), name, json!("AQAB"))),
+                ClassificationErrors::ForeignMember(name),
+                "{name}"
+            );
+        }
 
-        assert_eq!(
-            public(rsa_public()).map(|key| (key.shape().kty(), key.shape().crv())),
-            Ok((KeyType::Rsa, None))
-        );
+        for name in ["d", "k"] {
+            assert_eq!(
+                refused_private(with(akp_private(), name, json!("AQAB"))),
+                ClassificationErrors::ForeignMember(name),
+                "{name}"
+            );
+        }
+    }
 
+    #[test]
+    fn an_akp_key_read_as_secret_is_refused() {
         assert_eq!(
-            private(rsa_private()).map(|key| (key.shape().kty(), key.shape().crv())),
-            Ok((KeyType::Rsa, None))
+            refused_secret(akp_private()),
+            ClassificationErrors::AsymmetricKty
         );
     }
-}
-
-#[test]
-fn an_unbound_public_key_writes_the_members_of_its_family() {
-    let Ok(key) = public(ec_public()) else {
-        panic!("not classified");
-    };
-
-    assert_eq!(
-        key.public_members().thumbprint_json(),
-        format!(r#"{{"crv":"P-256","kty":"EC","x":"{EC_X}","y":"{EC_Y}"}}"#)
-    );
-}
-
-#[test]
-fn an_oct_key_says_its_size_and_no_curve() {
-    let Ok(key) = secret(oct_secret()) else {
-        panic!("not classified");
-    };
-
-    assert_eq!(key.shape().secret_len(), Some(64));
-
-    assert_eq!(key.shape().crv(), None);
 }

@@ -1,6 +1,7 @@
 use std::fmt;
 
-/// Why an OKP key was refused while its material was being read.
+/// Why an OKP JWK was refused while its members were being read: how the key is written. What
+/// the key is, once read, is said by the error of its curve, e.g. `Ed25519Errors`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OkpErrors {
     /// A `crv` that is not registered.
@@ -17,21 +18,6 @@ pub enum OkpErrors {
 
     /// `x` or `d` not of the exact size of the curve (RFC 8032 §5.1.5).
     InvalidLength(&'static str),
-
-    /// An `x` that is not the encoding of a point of the curve.
-    NotOnCurve,
-
-    /// An `x` that is not the one encoding of its point (RFC 8032 §5.1.3).
-    NonCanonical,
-
-    /// An `x` of small order: a signature of it verifies for almost any message.
-    SmallOrder,
-
-    /// An `x` of mixed order: no real signer has it, and verifiers disagree on its signatures.
-    MixedOrder,
-
-    /// A `d` whose public key is not `x`.
-    KeyMismatch,
 }
 
 impl fmt::Display for OkpErrors {
@@ -46,16 +32,6 @@ impl fmt::Display for OkpErrors {
             Self::InvalidEncoding(name) => write!(f, "{name} is not canonical base64url"),
 
             Self::InvalidLength(name) => write!(f, "{name} is not of the size of the curve"),
-
-            Self::NotOnCurve => f.write_str("x is not a point of the curve"),
-
-            Self::NonCanonical => f.write_str("x is not the canonical encoding of its point"),
-
-            Self::SmallOrder => f.write_str("x is a point of small order"),
-
-            Self::MixedOrder => f.write_str("x is a point of mixed order"),
-
-            Self::KeyMismatch => f.write_str("d is not the private key of x"),
         }
     }
 }

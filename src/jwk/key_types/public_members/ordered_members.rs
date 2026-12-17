@@ -5,8 +5,8 @@ use crate::json::write_object;
 use crate::jwa::KeyType;
 
 /// The members a public key is made of and nothing else (RFC 7638 §3.2): `kty` and the ones of
-/// its family, never `kid`, `alg` or `use`. Written from the key, not copied from what was read,
-/// so one key has one writing.
+/// its family, never `kid` or `use`, and `alg` only where the key itself has one: AKP (RFC 9964
+/// §3, §6). Written from the key, not copied from what was read, so one key has one writing.
 ///
 /// A `BTreeMap`, because `&str` orders by bytes, which in UTF-8 is the order of the code points
 /// RFC 7638 §3.3 sorts the names in. Not left to `serde_json`, whose `preserve_order` feature
@@ -35,6 +35,11 @@ impl PublicMembers {
         self.members
             .iter()
             .map(|(name, value)| (*name, value.as_str()))
+    }
+
+    /// Moved out, not copied: for the private members of the same key, which start from these.
+    pub(in crate::jwk) fn into_members(self) -> impl Iterator<Item = (&'static str, String)> {
+        self.members.into_iter()
     }
 
     /// The JSON RFC 7638 §3 hashes: the members in order, no whitespace, each name and value a

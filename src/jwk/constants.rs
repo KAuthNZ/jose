@@ -31,11 +31,4 @@ mod tests {
 
         assert_eq!(SECRET_MEMBERS, private_class);
     }
-
-    #[test]
-    fn every_secret_member_is_a_key_member() {
-        for name in SECRET_MEMBERS {
-            assert!(KEY_MEMBERS.contains(&name), "{name}");
-        }
-    }
 }

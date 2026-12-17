@@ -5,15 +5,19 @@
 
 use serde_json::Value;
 
-use super::super::duplicate::Duplicate;
+use crate::key::material::Duplicate;
 
-use super::super::public_side::PublicSide;
+use crate::key::material::PublicSide;
 
-use super::RsaPublicKey;
+use super::read_public;
 
-use super::RsaPrivateKey;
+use super::read_private;
+
+use crate::key::material::RsaPrivateKey;
 
 use super::RsaPrivateKeyMembers;
+
+use super::super::private_members::Exports;
 
 use super::super::public_members::Publishes;
 
@@ -37,7 +41,7 @@ fn keys(source: &str) -> Vec<Value> {
 }
 
 fn read(key: &Value) -> RsaPrivateKey {
-    let read = RsaPrivateKey::read(RsaPrivateKeyMembers {
+    let read = read_private(RsaPrivateKeyMembers {
         n: member(key, "n"),
         e: member(key, "e"),
         d: member(key, "d"),
@@ -59,7 +63,7 @@ fn every_key_is_read_with_its_public_key(source: &str) {
     for key in keys(source) {
         let private = read(&key);
 
-        let public = RsaPublicKey::read(member(&key, "n"), member(&key, "e")).unwrap();
+        let public = read_public(member(&key, "n"), member(&key, "e")).unwrap();
 
         assert_eq!(private.public(), public);
 
@@ -74,6 +78,29 @@ fn every_key_is_read_with_its_public_key(source: &str) {
     }
 }
 
+fn every_key_is_written_back_as_it_came(source: &str) {
+    for key in keys(source) {
+        let members = read(&key).private_members().unwrap();
+
+        assert_eq!(
+            members.iter().collect::<Vec<_>>(),
+            [
+                ("d", member(&key, "d")),
+                ("dp", member(&key, "dp")),
+                ("dq", member(&key, "dq")),
+                ("e", member(&key, "e")),
+                ("kty", "RSA"),
+                ("n", member(&key, "n")),
+                ("p", member(&key, "p")),
+                ("q", member(&key, "q")),
+                ("qi", member(&key, "qi")),
+            ],
+            "{}",
+            member(&key, "source")
+        );
+    }
+}
+
 #[test]
 fn every_private_key_of_the_rfcs_is_read() {
     every_key_is_read_with_its_public_key(RFC_KEYS);
@@ -82,6 +109,16 @@ fn every_private_key_of_the_rfcs_is_read() {
 #[test]
 fn every_independently_generated_key_is_read() {
     every_key_is_read_with_its_public_key(GENERATED_KEYS);
+}
+
+#[test]
+fn every_private_key_of_the_rfcs_is_written_back_as_it_came() {
+    every_key_is_written_back_as_it_came(RFC_KEYS);
+}
+
+#[test]
+fn every_independently_generated_key_is_written_back_as_it_came() {
+    every_key_is_written_back_as_it_came(GENERATED_KEYS);
 }
 
 #[test]

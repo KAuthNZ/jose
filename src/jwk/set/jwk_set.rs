@@ -1,6 +1,6 @@
 use crate::jwk::key::Jwk;
 
-use crate::jwk::key::Holds;
+use crate::jwk::key::JwkHolds;
 
 use super::discarded_key::DiscardedKey;
 
@@ -10,7 +10,7 @@ use super::discarded_key::DiscardedKey;
 /// Without `Debug`, as [`Jwk`].
 pub struct JwkSet<M>
 where
-    M: Holds,
+    M: JwkHolds,
 {
     pub(super) keys: Vec<Jwk<M>>,
 
@@ -19,7 +19,7 @@ where
 
 impl<M> JwkSet<M>
 where
-    M: Holds,
+    M: JwkHolds,
 {
     /// The keys that were not read, in the order of `keys`.
     pub fn discarded(&self) -> &[DiscardedKey] {

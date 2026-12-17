@@ -4,13 +4,17 @@
 
 use serde_json::Value;
 
-use super::super::duplicate::Duplicate;
+use crate::key::material::Duplicate;
 
 use super::EcPublicKey;
 
 use super::EcPrivateKey;
 
+use super::super::private_members::Exports;
+
 use super::super::public_members::Publishes;
+
+use super::super::private_members::PrivateMembers;
 
 const RFC_KEYS: &str = include_str!("../../../../testdata/ec/rfc_keys.json");
 
@@ -36,6 +40,17 @@ fn public(key: &Value) -> EcPublicKey {
 
         Err(error) => panic!("{}: {error:?}", source(key)),
     }
+}
+
+fn exported(private: &EcPrivateKey) -> PrivateMembers {
+    match private {
+        EcPrivateKey::P256(key) => key.private_members(),
+
+        EcPrivateKey::P384(key) => key.private_members(),
+
+        EcPrivateKey::P521(key) => key.private_members(),
+    }
+    .unwrap()
 }
 
 #[test]
@@ -67,6 +82,21 @@ fn every_ec_key_of_the_rfcs_is_read_and_written_back_as_it_came() {
                     assert_eq!(private.public(), public, "{}", source(key));
 
                     assert_eq!(private.duplicate().public(), public, "{}", source(key));
+
+                    let members = exported(&private);
+
+                    assert_eq!(
+                        members.iter().collect::<Vec<_>>(),
+                        [
+                            ("crv", member(key, "crv")),
+                            ("d", member(key, "d")),
+                            ("kty", "EC"),
+                            ("x", member(key, "x")),
+                            ("y", member(key, "y")),
+                        ],
+                        "{}",
+                        source(key)
+                    );
                 }
 
                 Err(error) => panic!("{}: {error:?}", source(key)),

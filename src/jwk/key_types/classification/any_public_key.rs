@@ -6,7 +6,12 @@ use super::super::ec::EcPublicKey;
 
 use super::super::okp::OkpPublicKey;
 
-use super::super::rsa::RsaPublicKey;
+#[cfg(feature = "ml-dsa")]
+use super::super::akp::AkpPublicKey;
+
+use crate::key::material::RsaPublicKey;
+
+use super::super::rsa::read_public;
 
 use super::members::required;
 
@@ -33,6 +38,9 @@ pub enum AnyPublicKey {
     Okp(OkpPublicKey),
 
     Rsa(RsaPublicKey),
+
+    #[cfg(feature = "ml-dsa")]
+    Akp(AkpPublicKey),
 }
 
 impl AnyPublicKey {
@@ -74,11 +82,21 @@ impl AnyPublicKey {
 
                 nothing_left(&material)?;
 
-                Ok(Self::Rsa(RsaPublicKey::read(&n, &e)?))
+                Ok(Self::Rsa(read_public(&n, &e)?))
             }
 
             KeyType::Oct => Err(ClassificationErrors::NoPublicSide),
 
+            #[cfg(feature = "ml-dsa")]
+            KeyType::Akp => {
+                let public = required(&mut material, "pub")?;
+
+                nothing_left(&material)?;
+
+                Ok(Self::Akp(AkpPublicKey::read(&public)?))
+            }
+
+            #[cfg(not(feature = "ml-dsa"))]
             KeyType::Akp => Err(ClassificationErrors::UnsupportedKty),
         }
     }
@@ -90,6 +108,11 @@ impl AnyPublicKey {
             Self::Okp(key) => KeyShape::Okp(key.curve()),
 
             Self::Rsa(_) => KeyShape::Rsa,
+
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp(key) => KeyShape::Akp {
+                len: key.public_len(),
+            },
         }
     }
 }
@@ -103,6 +126,9 @@ impl Publishes for AnyPublicKey {
             Self::Okp(key) => key.public_members(),
 
             Self::Rsa(key) => key.public_members(),
+
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp(key) => key.public_members(),
         }
     }
 }

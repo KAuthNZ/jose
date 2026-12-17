@@ -18,9 +18,20 @@ use crate::jwa::Ps512;
 
 use crate::jwa::Ed25519;
 
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa44;
+
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa65;
+
+#[cfg(feature = "ml-dsa")]
+use crate::jwa::MlDsa87;
+
+use crate::key::Key;
+
 use crate::jwk::key::Jwk;
 
-use crate::jwk::mode::Private;
+use crate::key::Private;
 
 use crate::jwa::SigningAlgorithm;
 
@@ -33,6 +44,8 @@ use crate::jwk::key_types::AnyPrivateKey;
 use super::bound::Bound;
 
 use super::admits::admits;
+
+use super::declared::declared;
 
 use super::errors::BindErrors;
 
@@ -49,15 +62,20 @@ impl Jwk<Private> {
         let UnboundMaterial {
             material,
             candidates,
+            ..
         } = self.held;
 
         admits::<A>(&candidates)?;
 
-        let held = Private::<A>::take(material).ok_or(BindErrors::MaterialAndCandidates)?;
+        let held = Private::<A>::take(material)?;
 
         Ok(Jwk {
+            held: Key::from_held(held),
+
             kid: self.kid,
-            held,
+            key_ops: self.key_ops,
+            #[cfg(feature = "x509")]
+            certificates: self.certificates,
         })
     }
 
@@ -91,11 +109,45 @@ impl Jwk<Private> {
                 Err(BindErrors::NotACandidate)
             }
 
-            SigningAlgorithm::Es256k
-            | SigningAlgorithm::Ed448
-            | SigningAlgorithm::MlDsa44
-            | SigningAlgorithm::MlDsa65
-            | SigningAlgorithm::MlDsa87 => Err(BindErrors::Unsupported),
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa44 => self.bind::<MlDsa44>().map(AnyBoundPrivate::MlDsa44),
+
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa65 => self.bind::<MlDsa65>().map(AnyBoundPrivate::MlDsa65),
+
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa87 => self.bind::<MlDsa87>().map(AnyBoundPrivate::MlDsa87),
+
+            #[cfg(not(feature = "ml-dsa"))]
+            SigningAlgorithm::MlDsa44 | SigningAlgorithm::MlDsa65 | SigningAlgorithm::MlDsa87 => {
+                Err(BindErrors::Unsupported)
+            }
+
+            SigningAlgorithm::Es256k | SigningAlgorithm::Ed448 => Err(BindErrors::Unsupported),
         }
+    }
+
+    /// The key for the algorithm it declared for itself (RFC 7517 §4.4), as one kept by whoever
+    /// wrote it with its `alg`: a key of its own store, never one a token names. A key that
+    /// declares none is refused, not bound to the only algorithm that would take it.
+    ///
+    /// ```
+    /// use kauthnz_jose::jwk::Jwk;
+    ///
+    /// use kauthnz_jose::jwk::AnyBoundPrivate;
+    ///
+    /// // RFC 8037 A.1.
+    /// let signer = Jwk::read_private(br#"{"kty": "OKP", "crv": "Ed25519", "alg": "Ed25519",
+    ///     "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+    ///     "d": "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"}"#)?
+    ///     .bind_declared()?;
+    ///
+    /// assert!(matches!(signer, AnyBoundPrivate::Ed25519(_)));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn bind_declared(self) -> Result<AnyBoundPrivate, BindErrors> {
+        let alg = declared(&self.held)?;
+
+        self.bind_expected(alg)
     }
 }

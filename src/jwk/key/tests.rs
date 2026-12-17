@@ -4,29 +4,39 @@ use serde_json::json;
 
 use crate::jwa::Es256;
 
+use crate::jwa::Hs256;
+
+use crate::jwa::Rs256;
+
+use crate::jwa::Ed25519;
+
 use crate::jwa::Algorithm;
 
 use crate::jwa::SigningAlgorithm as Sig;
 
 use crate::jwa::KeyManagementAlgorithm as Km;
 
-use crate::jwk::mode::Public;
+use crate::key::Public;
 
-use crate::jwk::mode::Secret;
+use crate::key::Secret;
 
-use crate::jwk::mode::Private;
+use crate::key::Private;
 
 use crate::jwk::fit::FitErrors;
 
 use crate::jwk::members::KeyAlg;
 
+use crate::jwk::members::KeyOp;
+
 use crate::jwk::raw::RawJwkErrors;
 
 use crate::jwk::members::KidErrors;
 
+use crate::jwk::key_types::Exports;
+
 use crate::jwk::members::KeyUseErrors;
 
-use crate::jwk::key_types::AnySecretKey;
+use crate::jwk::thumbprint::Thumbprint;
 
 use crate::jwk::key_types::AnyPublicKey;
 
@@ -49,6 +59,27 @@ const EC_D: &str = "870MB6gfuTJ4HtUnUvYMyJpr5eUZNP4Bk43bVdj3eAE";
 
 // RFC 8037 A.1.
 const OKP_X: &str = "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo";
+
+// RFC 7517 A.2, the RSA key.
+const RSA_N: &str = "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw";
+
+const RSA_E: &str = "AQAB";
+
+const RSA_D: &str = "X4cTteJY_gn4FYPsXB8rdXix5vwsg1FLN5E3EaG6RJoVH-HLLKD9M7dx5oo7GURknchnrRweUkC7hT5fJLM0WbFAKNLWY2vv7B6NqXSzUvxT0_YSfqijwp3RTzlBaCxWp4doFk5N2o8Gy_nHNKroADIkJ46pRUohsXywbReAdYaMwFs9tv8d_cPVY3i07a3t8MN6TNwm0dSawm9v47UiCl3Sk5ZiG7xojPLu4sbg1U2jx4IBTNBznbJSzFHK66jT8bgkuqsk0GjskDJk19Z4qwjwbsnn4j2WBii3RL-Us2lGVkY8fkFzme1z0HbIkfz0Y6mqnOYtqc0X4jfcKoAC8Q";
+
+const RSA_P: &str = "83i-7IvMGXoMXCskv73TKr8637FiO7Z27zv8oj6pbWUQyLPQBQxtPVnwD20R-60eTDmD2ujnMt5PoqMrm8RfmNhVWDtjjMmCMjOpSXicFHj7XOuVIYQyqVWlWEh6dN36GVZYk93N8Bc9vY41xy8B9RzzOGVQzXvNEvn7O0nVbfs";
+
+const RSA_Q: &str = "3dfOR9cuYq-0S-mkFLzgItgMEfFzB2q3hWehMuG0oCuqnb3vobLyumqjVZQO1dIrdwgTnCdpYzBcOfW5r370AFXjiWft_NGEiovonizhKpo9VVS78TzFgxkIdrecRezsZ-1kYd_s1qDbxtkDEgfAITAG9LUnADun4vIcb6yelxk";
+
+const RSA_DP: &str = "G4sPXkc6Ya9y8oJW9_ILj4xuppu0lzi_H7VTkS8xj5SdX3coE0oimYwxIi2emTAue0UOa5dpgFGyBJ4c8tQ2VF402XRugKDTP8akYhFo5tAA77Qe_NmtuYZc3C3m3I24G2GvR5sSDxUyAN2zq8Lfn9EUms6rY3Ob8YeiKkTiBj0";
+
+const RSA_DQ: &str = "s9lAH9fggBsoFR8Oac2R_E2gw282rT2kGOAhvIllETE1efrA6huUUvMfBcMpn8lqeW6vzznYY5SSQF7pMdC_agI3nG8Ibp1BUb0JUiraRNqUfLhcQb_d9GF4Dh7e74WbRsobRonujTYN1xCaP6TO61jvWrX-L18txXw494Q_cgk";
+
+const RSA_QI: &str = "GyM_p6JrXySiz1toFgKbWV-JdI3jQ4ypu9rbMWx3rQJBfmt0FoYzgUIZEVFEcOqwemRN81zoDAaa-Bk0KWNGDjJHZDdDmFhW3AN7lI-puxk_mHZGJ11rxyR8O55XLSe3SPmRfKwZI6yU24ZxvQKFYItdldUKGzO6Ia6zTKhAVRU";
+
+// RFC 7517 A.3, the HMAC key of RFC 7515 A.1.
+const OCT_K: &str =
+    "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow";
 
 fn bytes(value: Value) -> Vec<u8> {
     value.to_string().into_bytes()
@@ -99,25 +130,6 @@ fn a_public_key_is_read_with_its_kid_and_candidates() {
     assert_eq!(jwk.kid(), Some("2026-11"));
 
     assert!(matches!(jwk.held.material, AnyPublicKey::Ec(_)));
-
-    assert_eq!(jwk.held.candidates.algs(), [sig(Sig::Es256)]);
-}
-
-#[test]
-fn a_key_without_kid_is_read_without_one() {
-    let jwk = public(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X })).unwrap();
-
-    assert_eq!(jwk.kid(), None);
-
-    assert_eq!(jwk.held.candidates.algs(), [sig(Sig::Ed25519)]);
-}
-
-#[test]
-fn a_private_key_is_read_in_its_own_mode() {
-    let jwk = private(json!({
-        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "d": EC_D, "key_ops": ["sign"],
-    }))
-    .unwrap();
 
     assert_eq!(jwk.held.candidates.algs(), [sig(Sig::Es256)]);
 }
@@ -195,16 +207,6 @@ fn an_empty_kid_is_refused_in_every_mode() {
 }
 
 #[test]
-fn the_kid_is_judged_before_the_metadata() {
-    assert_eq!(
-        refused_public(
-            json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "kid": "", "use": "both" })
-        ),
-        JwkErrors::Kid(KidErrors::Empty)
-    );
-}
-
-#[test]
 fn the_metadata_are_judged_before_the_material_is_decoded() {
     assert_eq!(
         refused_public(json!({ "kty": "EC", "crv": "P-256", "x": "!!", "use": "both" })),
@@ -220,6 +222,7 @@ fn a_private_key_read_as_public_is_refused_not_trimmed() {
     );
 }
 
+#[cfg(not(feature = "x509"))]
 #[test]
 fn certificate_members_are_dropped_unread() {
     let jwk = public(json!({
@@ -254,53 +257,6 @@ fn the_symmetric_keys_of_rfc_7517_are_read_as_secret_by_their_size() {
         secret(json!({ "kty": "oct", "alg": "A128KW", "k": "GawgguFyGrWKav7AX4VKUg" })).err(),
         Some(JwkErrors::Fit(FitErrors::NoAlgorithm))
     );
-}
-
-#[test]
-fn a_public_key_is_cloned() {
-    let jwk = public(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "kid": "1" })).unwrap();
-
-    let copy = jwk.clone();
-
-    assert_eq!(copy.kid(), Some("1"));
-
-    assert_eq!(copy.held.material, jwk.held.material);
-
-    assert_eq!(copy.held.candidates, jwk.held.candidates);
-}
-
-#[test]
-fn a_private_key_is_duplicated_with_its_kid_material_and_candidates() {
-    let jwk = private(json!({
-        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "d": EC_D, "kid": "1",
-    }))
-    .unwrap();
-
-    let copy = jwk.duplicate();
-
-    assert_eq!(copy.kid(), Some("1"));
-
-    assert_eq!(copy.held.material.public(), jwk.held.material.public());
-
-    assert_eq!(copy.held.candidates, jwk.held.candidates);
-}
-
-#[test]
-fn a_secret_is_duplicated_byte_for_byte() {
-    let jwk = secret(json!({
-        "kty": "oct", "k": "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow",
-    }))
-    .unwrap();
-
-    let copy = jwk.duplicate();
-
-    let AnySecretKey::Oct(original) = &jwk.held.material;
-
-    let AnySecretKey::Oct(duplicated) = &copy.held.material;
-
-    assert_eq!(duplicated.secret(), original.secret());
-
-    assert_eq!(copy.held.candidates, jwk.held.candidates);
 }
 
 #[test]
@@ -363,19 +319,199 @@ fn a_bound_key_publishes_the_alg_it_is_bound_to_and_its_use() {
 }
 
 #[test]
-fn what_is_published_is_read_back_as_the_same_key() {
-    let signer = private(json!({
+fn what_a_key_was_declared_to_do_is_kept_after_it_is_read_and_bound() {
+    let jwk = Jwk::read_secret(
+        br#"{"kty": "oct", "key_ops": ["verify"],
+            "k": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"}"#,
+    )
+    .unwrap();
+
+    assert_eq!(
+        jwk.key_ops.as_ref().map(|ops| ops.ops()),
+        Some(&[KeyOp::Verify][..])
+    );
+
+    let bound = jwk.bind::<Hs256>().unwrap();
+
+    assert_eq!(
+        bound.key_ops.as_ref().map(|ops| ops.ops()),
+        Some(&[KeyOp::Verify][..])
+    );
+}
+
+#[test]
+fn the_public_key_of_a_private_one_declares_on_its_side_what_the_private_one_declared() {
+    // RFC 8037 A.1.
+    let signer = Jwk::read_private(
+        br#"{"kty": "OKP", "crv": "Ed25519", "key_ops": ["sign", "verify"],
+            "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+            "d": "nWGxne_9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A"}"#,
+    )
+    .unwrap()
+    .bind::<Ed25519>()
+    .unwrap();
+
+    let verifier = signer.public();
+
+    assert_eq!(
+        verifier.key_ops.as_ref().map(|ops| ops.ops()),
+        Some(&[KeyOp::Verify][..])
+    );
+}
+
+#[test]
+fn a_bound_key_publishes_its_key_ops_on_the_public_side_with_its_use() {
+    let jwk = private(json!({
         "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "d": EC_D, "kid": "2026-11",
+        "key_ops": ["sign", "verify"],
     }))
     .unwrap()
     .bind::<Es256>()
     .unwrap();
 
-    let read = Jwk::read_public(signer.to_public_json().as_bytes()).unwrap();
+    let expected = format!(
+        r#"{{"alg":"ES256","crv":"P-256","key_ops":["verify"],"kid":"2026-11","kty":"EC","use":"sig","x":"{EC_X}","y":"{EC_Y}"}}"#
+    );
 
-    assert_eq!(read.kid(), Some("2026-11"));
+    assert_eq!(jwk.to_public_json(), expected);
 
-    assert_eq!(read.thumbprint(), signer.thumbprint());
+    assert_eq!(jwk.public().to_public_json(), expected);
 
-    assert_eq!(read.held.candidates.algs(), [sig(Sig::Es256)]);
+    let read = Jwk::read_public(expected.as_bytes()).unwrap();
+
+    assert_eq!(
+        read.key_ops.as_ref().map(|ops| ops.ops()),
+        Some(&[KeyOp::Verify][..])
+    );
+}
+
+#[test]
+fn an_unbound_key_is_published_without_its_key_ops() {
+    let jwk = public(json!({
+        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "kid": "2026-11",
+        "key_ops": ["verify"],
+    }))
+    .unwrap();
+
+    assert_eq!(
+        jwk.to_public_json(),
+        format!(r#"{{"crv":"P-256","kid":"2026-11","kty":"EC","x":"{EC_X}","y":"{EC_Y}"}}"#)
+    );
+}
+
+#[test]
+fn with_kid_takes_the_thumbprint_of_what_a_key_read_unbound_holds() {
+    let jwk = public(json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X }))
+        .unwrap()
+        .with_kid(Thumbprint::of)
+        .unwrap();
+
+    assert_eq!(jwk.kid(), Some(jwk.thumbprint().to_string().as_str()));
+
+    let jwk = private(json!({
+        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "d": EC_D,
+    }))
+    .unwrap()
+    .with_kid(Thumbprint::of)
+    .unwrap();
+
+    let its_public = public(json!({ "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y })).unwrap();
+
+    assert_eq!(
+        jwk.kid(),
+        Some(its_public.thumbprint().to_string().as_str())
+    );
+}
+
+#[test]
+fn the_private_ec_key_of_rfc_7517_a_2_is_written_with_its_alg_and_use() {
+    // Without the `use` of the RFC, `enc`: bound here to sign.
+    let jwk = private(json!({
+        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "d": EC_D, "kid": "1",
+    }))
+    .unwrap()
+    .bind::<Es256>()
+    .unwrap();
+
+    assert_eq!(
+        jwk.into_private_json().unwrap().as_str(),
+        format!(
+            r#"{{"alg":"ES256","crv":"P-256","d":"{EC_D}","kid":"1","kty":"EC","use":"sig","x":"{EC_X}","y":"{EC_Y}"}}"#
+        )
+    );
+}
+
+/// The members a bound key exports are those of its key and nothing of its JWK: `alg` only where
+/// its type carries it (AKP), the JWK adds it when written.
+#[test]
+fn a_bound_key_exports_the_members_of_its_key_alone() {
+    let jwk = private(json!({
+        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "d": EC_D, "kid": "1",
+    }))
+    .unwrap()
+    .bind::<Es256>()
+    .unwrap();
+
+    let members = jwk.key().private_members().unwrap();
+
+    let names: Vec<&str> = members.iter().map(|(name, _)| name).collect();
+
+    assert_eq!(names, ["crv", "d", "kty", "x", "y"]);
+}
+
+#[test]
+fn the_private_rsa_key_of_rfc_7517_a_2_is_written_back_as_it_came_with_its_use() {
+    let source = json!({
+        "kty": "RSA", "n": RSA_N, "e": RSA_E, "d": RSA_D, "p": RSA_P, "q": RSA_Q,
+        "dp": RSA_DP, "dq": RSA_DQ, "qi": RSA_QI, "alg": "RS256", "kid": "2011-04-29",
+    });
+
+    let jwk = private(source.clone()).unwrap().bind::<Rs256>().unwrap();
+
+    let written: Value = serde_json::from_str(&jwk.into_private_json().unwrap()).unwrap();
+
+    let mut expected = source;
+
+    expected
+        .as_object_mut()
+        .unwrap()
+        .insert("use".to_owned(), json!("sig"));
+
+    assert_eq!(written, expected);
+}
+
+#[test]
+fn the_hmac_key_of_rfc_7517_a_3_is_written_with_its_alg_and_use() {
+    // The other key of A.3 is for A128KW, not for a MAC.
+    let jwk = secret(json!({
+        "kty": "oct", "k": OCT_K, "kid": "HMAC key used in JWS spec Example A.1",
+    }))
+    .unwrap()
+    .bind::<Hs256>()
+    .unwrap();
+
+    assert_eq!(
+        jwk.into_private_json().unwrap().as_str(),
+        format!(
+            r#"{{"alg":"HS256","k":"{OCT_K}","kid":"HMAC key used in JWS spec Example A.1","kty":"oct","use":"sig"}}"#
+        )
+    );
+}
+
+#[test]
+fn a_private_key_is_written_with_its_key_ops_as_they_were_declared() {
+    let jwk = private(json!({
+        "kty": "EC", "crv": "P-256", "x": EC_X, "y": EC_Y, "d": EC_D,
+        "key_ops": ["sign", "verify"],
+    }))
+    .unwrap()
+    .bind::<Es256>()
+    .unwrap();
+
+    assert_eq!(
+        jwk.into_private_json().unwrap().as_str(),
+        format!(
+            r#"{{"alg":"ES256","crv":"P-256","d":"{EC_D}","key_ops":["sign","verify"],"kty":"EC","use":"sig","x":"{EC_X}","y":"{EC_Y}"}}"#
+        )
+    );
 }

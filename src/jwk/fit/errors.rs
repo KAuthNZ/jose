@@ -6,6 +6,10 @@ pub enum FitErrors {
     /// No algorithm this library knows takes this key in this mode.
     NoAlgorithm,
 
+    /// A key whose type requires `alg` declares none: AKP, whose bytes don't say their
+    /// algorithm (RFC 9964 §3).
+    MissingAlg,
+
     /// `alg` is an algorithm that does not take this key: another `kty`, another curve, a
     /// public key under an algorithm that has no public side, or a secret too short for it.
     AlgAndKey,
@@ -21,6 +25,8 @@ impl fmt::Display for FitErrors {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoAlgorithm => f.write_str("no algorithm this library knows takes the key"),
+
+            Self::MissingAlg => f.write_str("the key type requires alg and the key declares none"),
 
             Self::AlgAndKey => f.write_str("alg does not take the key"),
 

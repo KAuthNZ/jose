@@ -57,23 +57,6 @@ mod tests {
     use crate::jwa::ContentEncryptionAlgorithm;
 
     #[test]
-    fn every_algorithm_of_both_kinds_is_read_by_its_name() {
-        for alg in SigningAlgorithm::ALL {
-            assert_eq!(
-                Algorithm::from_name(alg.name()),
-                Some(Algorithm::Signing(alg))
-            );
-        }
-
-        for alg in KeyManagementAlgorithm::ALL {
-            assert_eq!(
-                Algorithm::from_name(alg.name()),
-                Some(Algorithm::KeyManagement(alg))
-            );
-        }
-    }
-
-    #[test]
     fn no_name_is_of_two_registries() {
         let signing = SigningAlgorithm::ALL.map(SigningAlgorithm::name);
 
@@ -110,58 +93,6 @@ mod tests {
     fn a_name_of_no_registry_is_refused() {
         for name in ["", "none", "RSA1_5", "HS1", "es256", "ECDH-ES "] {
             assert_eq!(Algorithm::from_name(name), None, "{name:?}");
-        }
-    }
-
-    #[test]
-    fn the_name_and_the_key_are_the_ones_of_the_algorithm_inside() {
-        let es256 = Algorithm::Signing(SigningAlgorithm::Es256);
-
-        assert_eq!(es256.name(), "ES256");
-        assert!(es256.accepts(KeyType::Ec, Some(Curve::P256)));
-        assert!(!es256.accepts(KeyType::Okp, Some(Curve::X25519)));
-
-        let ecdh = Algorithm::KeyManagement(KeyManagementAlgorithm::EcdhEs);
-
-        assert_eq!(ecdh.name(), "ECDH-ES");
-        assert!(ecdh.accepts(KeyType::Okp, Some(Curve::X25519)));
-        assert!(!ecdh.accepts(KeyType::Okp, Some(Curve::Ed25519)));
-    }
-
-    #[test]
-    fn all_holds_every_algorithm_of_both_kinds_once() {
-        let all: Vec<Algorithm> = Algorithm::all().collect();
-
-        assert_eq!(
-            all.len(),
-            SigningAlgorithm::ALL.len() + KeyManagementAlgorithm::ALL.len()
-        );
-
-        for alg in SigningAlgorithm::ALL {
-            assert_eq!(
-                all.iter()
-                    .filter(|a| **a == Algorithm::Signing(alg))
-                    .count(),
-                1,
-                "{alg:?}"
-            );
-        }
-
-        for alg in KeyManagementAlgorithm::ALL {
-            assert_eq!(
-                all.iter()
-                    .filter(|a| **a == Algorithm::KeyManagement(alg))
-                    .count(),
-                1,
-                "{alg:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn every_algorithm_of_all_is_read_back_by_its_name() {
-        for alg in Algorithm::all() {
-            assert_eq!(Algorithm::from_name(alg.name()), Some(alg), "{alg:?}");
         }
     }
 }

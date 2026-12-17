@@ -8,7 +8,7 @@ use super::constants::KID_MAX_LEN;
 pub(crate) struct Kid(String);
 
 impl Kid {
-    pub(in crate::jwk) fn read(kid: String) -> Result<Self, KidErrors> {
+    pub(crate) fn read(kid: String) -> Result<Self, KidErrors> {
         if kid.is_empty() {
             return Err(KidErrors::Empty);
         }

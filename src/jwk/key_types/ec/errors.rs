@@ -1,6 +1,7 @@
 use std::fmt;
 
-/// Why an EC key was refused while its material was being read.
+/// Why an EC JWK was refused while its members were being read: how the key is written. What the
+/// key is, once read, is said by `EcCurveErrors`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EcErrors {
     /// A `crv` that is not registered.
@@ -17,15 +18,6 @@ pub enum EcErrors {
 
     /// A coordinate or `d` not of the exact size of the curve (RFC 7518 §6.2.1.2, §6.2.2.1).
     InvalidLength(&'static str),
-
-    /// A coordinate at or above the prime of the field, or a point that is not on the curve.
-    NotOnCurve,
-
-    /// A `d` that is 0 or not below the order of the group.
-    InvalidSecret,
-
-    /// A `d` whose public key is not the `x` and `y` of the JWK.
-    KeyMismatch,
 }
 
 impl fmt::Display for EcErrors {
@@ -40,12 +32,6 @@ impl fmt::Display for EcErrors {
             Self::InvalidEncoding(name) => write!(f, "{name} is not canonical base64url"),
 
             Self::InvalidLength(name) => write!(f, "{name} is not of the size of the curve"),
-
-            Self::NotOnCurve => f.write_str("x and y are not a point of the curve"),
-
-            Self::InvalidSecret => f.write_str("d is not a valid scalar of the curve"),
-
-            Self::KeyMismatch => f.write_str("d is not the private key of x and y"),
         }
     }
 }

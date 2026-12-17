@@ -2,16 +2,18 @@ use crate::jwa::SigningAlgorithm;
 
 use crate::jwa::TypedSigningAlgorithm;
 
-use super::public::Public;
+use crate::key::Public;
 
-use super::unbound::Unbound;
+use crate::key::Secret;
 
-use super::private::Private;
+use crate::key::Unbound;
 
-use super::closed_set::ClosedSet;
+use crate::key::Private;
+
+use crate::key::ClosedSet;
 
 /// The algorithm a key of this mode is bound to, `None` while it is [`Unbound`]. Apart from
-/// [`Holds`](crate::jwk::key::Holds), which says what material it keeps.
+/// [`JwkHolds`](crate::jwk::key::JwkHolds), which says what material it keeps.
 ///
 /// `pub` in a module that can't be named from outside the crate, as `ClosedSet`: a public
 /// `Jwk<M>` can be bound by it, and nobody else says what a mode is bound to.
@@ -35,6 +37,17 @@ impl HoldsAlg for Private<Unbound> {
 }
 
 impl<A> HoldsAlg for Private<A>
+where
+    A: TypedSigningAlgorithm,
+{
+    const ALG: Option<SigningAlgorithm> = Some(A::ALG);
+}
+
+impl HoldsAlg for Secret<Unbound> {
+    const ALG: Option<SigningAlgorithm> = None;
+}
+
+impl<A> HoldsAlg for Secret<A>
 where
     A: TypedSigningAlgorithm,
 {

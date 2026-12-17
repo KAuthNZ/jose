@@ -1,6 +1,6 @@
 use crate::jwk::key::Jwk;
 
-use crate::jwk::key::Holds;
+use crate::jwk::key::JwkHolds;
 
 use crate::jwk::key_types::Publishes;
 
@@ -8,7 +8,7 @@ use super::jwk_thumbprint::Thumbprint;
 
 impl<M> Jwk<M>
 where
-    M: Holds,
+    M: JwkHolds,
     M::Held: Publishes,
 {
     /// Its JWK Thumbprint (RFC 7638): of its public members only, so a private key has the one of

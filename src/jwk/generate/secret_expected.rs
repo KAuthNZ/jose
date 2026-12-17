@@ -6,7 +6,7 @@ use crate::jwa::Hs512;
 
 use crate::jwk::key::Jwk;
 
-use crate::jwk::mode::Secret;
+use crate::key::Secret;
 
 use crate::jwa::SigningAlgorithm;
 
@@ -21,7 +21,7 @@ impl Jwk<Secret> {
     /// ```
     /// use kauthnz_jose::jwk::Jwk;
     ///
-    /// use kauthnz_jose::jwk::Secret;
+    /// use kauthnz_jose::key::Secret;
     ///
     /// use kauthnz_jose::jwa::SigningAlgorithm;
     ///

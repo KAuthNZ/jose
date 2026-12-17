@@ -6,7 +6,12 @@ use super::super::ec::EcPrivateKey;
 
 use super::super::okp::OkpPrivateKey;
 
-use super::super::rsa::RsaPrivateKey;
+#[cfg(feature = "ml-dsa")]
+use super::super::akp::AkpPrivateKey;
+
+use crate::key::material::RsaPrivateKey;
+
+use super::super::rsa::read_private;
 
 use super::super::rsa::RsaPrivateKeyMembers;
 
@@ -20,9 +25,9 @@ use super::errors::ClassificationErrors;
 
 use super::any_public_key::AnyPublicKey;
 
-use super::super::duplicate::Duplicate;
+use crate::key::material::Duplicate;
 
-use super::super::public_side::PublicSide;
+use crate::key::material::PublicSide;
 
 use super::super::public_members::Publishes;
 
@@ -36,6 +41,9 @@ pub enum AnyPrivateKey {
     Okp(OkpPrivateKey),
 
     Rsa(RsaPrivateKey),
+
+    #[cfg(feature = "ml-dsa")]
+    Akp(AkpPrivateKey),
 }
 
 impl AnyPrivateKey {
@@ -90,7 +98,7 @@ impl AnyPrivateKey {
 
                 nothing_left(&material)?;
 
-                Ok(Self::Rsa(RsaPrivateKey::read(RsaPrivateKeyMembers {
+                Ok(Self::Rsa(read_private(RsaPrivateKeyMembers {
                     n: &n,
                     e: &e,
                     d: &d,
@@ -104,6 +112,18 @@ impl AnyPrivateKey {
 
             KeyType::Oct => Err(ClassificationErrors::SymmetricKty),
 
+            #[cfg(feature = "ml-dsa")]
+            KeyType::Akp => {
+                let public = required(&mut material, "pub")?;
+
+                let private = required(&mut material, "priv")?;
+
+                nothing_left(&material)?;
+
+                Ok(Self::Akp(AkpPrivateKey::read(&public, &private)?))
+            }
+
+            #[cfg(not(feature = "ml-dsa"))]
             KeyType::Akp => Err(ClassificationErrors::UnsupportedKty),
         }
     }
@@ -115,6 +135,11 @@ impl AnyPrivateKey {
             Self::Okp(key) => KeyShape::Okp(key.curve()),
 
             Self::Rsa(_) => KeyShape::Rsa,
+
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp(key) => KeyShape::Akp {
+                len: key.public_len(),
+            },
         }
     }
 
@@ -126,6 +151,9 @@ impl AnyPrivateKey {
             Self::Okp(key) => AnyPublicKey::Okp(key.public()),
 
             Self::Rsa(key) => AnyPublicKey::Rsa(key.public()),
+
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp(key) => AnyPublicKey::Akp(key.public()),
         }
     }
 }
@@ -138,6 +166,9 @@ impl Duplicate for AnyPrivateKey {
             Self::Okp(key) => Self::Okp(key.duplicate()),
 
             Self::Rsa(key) => Self::Rsa(key.duplicate()),
+
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp(key) => Self::Akp(key.duplicate()),
         }
     }
 }

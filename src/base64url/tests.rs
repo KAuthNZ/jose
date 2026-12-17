@@ -25,6 +25,35 @@ fn the_two_url_characters() {
 }
 
 #[test]
+fn a_secret_is_encoded_as_any_bytes_are() {
+    let vectors: [(&[u8], &str); 8] = [
+        (b"", ""),
+        (b"f", "Zg"),
+        (b"fo", "Zm8"),
+        (b"foo", "Zm9v"),
+        (b"foob", "Zm9vYg"),
+        (b"fooba", "Zm9vYmE"),
+        (b"foobar", "Zm9vYmFy"),
+        (&[0xfb, 0xff], "-_8"),
+    ];
+
+    for (raw, b64) in vectors {
+        assert_eq!(encode_secret(raw).as_deref().map(String::as_str), Some(b64));
+    }
+}
+
+#[test]
+fn a_secret_is_written_once_at_its_length() {
+    for n in 0..64 {
+        let secret = encode_secret(&vec![0xa5; n]).unwrap();
+
+        assert_eq!(secret.len(), encoded_len(n));
+
+        assert_eq!(secret.capacity(), secret.len());
+    }
+}
+
+#[test]
 fn lengths_match_real_output() {
     for n in 0..64 {
         let b64 = encode(&vec![0xa5; n]);

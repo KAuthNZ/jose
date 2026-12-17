@@ -6,17 +6,23 @@ use p521::NistP521;
 
 use crate::jwa::Curve;
 
+use super::decoding;
+
 use super::curve::ec_curve;
 
 use super::errors::EcErrors;
 
 use super::ec_public_key::EcPublicKey;
 
-use super::super::duplicate::Duplicate;
+use crate::key::material::Duplicate;
 
-use super::super::public_side::PublicSide;
+use crate::key::material::NamedCurve;
 
-use super::ec_curve_private_key::EcCurvePrivateKey;
+use crate::key::material::PublicSide;
+
+use crate::key::material::EcCurvePrivateKey;
+
+use super::super::classification::ClassificationErrors;
 
 /// The private key of an EC JWK (RFC 7518 §6.2.2), with its public key: each curve keeps both,
 /// so they can't be of different curves.
@@ -33,15 +39,20 @@ pub enum EcPrivateKey {
 
 impl EcPrivateKey {
     /// `crv`, `x`, `y` and `d` as they came in the JWK.
-    pub(in crate::jwk) fn read(crv: &str, x: &str, y: &str, d: &str) -> Result<Self, EcErrors> {
+    pub(in crate::jwk) fn read(
+        crv: &str,
+        x: &str,
+        y: &str,
+        d: &str,
+    ) -> Result<Self, ClassificationErrors> {
         Ok(match ec_curve(crv)? {
-            Curve::P256 => Self::P256(EcCurvePrivateKey::read(x, y, d)?),
+            Curve::P256 => Self::P256(on_curve(x, y, d)?),
 
-            Curve::P384 => Self::P384(EcCurvePrivateKey::read(x, y, d)?),
+            Curve::P384 => Self::P384(on_curve(x, y, d)?),
 
-            Curve::P521 => Self::P521(EcCurvePrivateKey::read(x, y, d)?),
+            Curve::P521 => Self::P521(on_curve(x, y, d)?),
 
-            _ => return Err(EcErrors::UnsupportedCurve),
+            _ => return Err(EcErrors::UnsupportedCurve.into()),
         })
     }
 
@@ -65,6 +76,20 @@ impl EcPrivateKey {
             Self::P521(key) => EcPublicKey::P521(key.public()),
         }
     }
+}
+
+/// `x`, `y` and `d` as they came in the JWK, as a key of `C`.
+fn on_curve<C>(x: &str, y: &str, d: &str) -> Result<EcCurvePrivateKey<C>, ClassificationErrors>
+where
+    C: NamedCurve,
+{
+    let x = decoding::coordinate::<C>(x, "x")?;
+
+    let y = decoding::coordinate::<C>(y, "y")?;
+
+    let d = decoding::d::<C>(d)?;
+
+    Ok(EcCurvePrivateKey::from_bytes(&x, &y, &d)?)
 }
 
 impl Duplicate for EcPrivateKey {

@@ -17,6 +17,12 @@ pub(crate) enum KeyShape {
     Ec(Curve),
 
     Okp(Curve),
+
+    /// `len` in bytes, of `pub`: an AKP key says nothing else of its algorithm (RFC 9964 §3).
+    #[cfg(feature = "ml-dsa")]
+    Akp {
+        len: usize,
+    },
 }
 
 impl KeyShape {
@@ -29,6 +35,9 @@ impl KeyShape {
             Self::Oct { .. } => KeyType::Oct,
 
             Self::Rsa => KeyType::Rsa,
+
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp { .. } => KeyType::Akp,
         }
     }
 
@@ -40,6 +49,9 @@ impl KeyShape {
             Self::Oct { .. } => None,
 
             Self::Rsa => None,
+
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp { .. } => None,
         }
     }
 
@@ -51,6 +63,20 @@ impl KeyShape {
             Self::Ec(_) | Self::Okp(_) => None,
 
             Self::Rsa => None,
+
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp { .. } => None,
+        }
+    }
+
+    /// `None` for a family whose public key is not sized by its algorithm but by a member, as a
+    /// curve or a modulus.
+    pub(crate) fn public_len(self) -> Option<usize> {
+        match self {
+            #[cfg(feature = "ml-dsa")]
+            Self::Akp { len } => Some(len),
+
+            Self::Oct { .. } | Self::Rsa | Self::Ec(_) | Self::Okp(_) => None,
         }
     }
 }

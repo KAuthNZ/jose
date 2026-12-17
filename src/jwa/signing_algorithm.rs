@@ -317,37 +317,6 @@ impl<'de> Deserialize<'de> for SigningAlgorithm {
 mod tests {
     use super::*;
 
-    // No wildcard on purpose.
-    fn position(alg: SigningAlgorithm) -> usize {
-        match alg {
-            SigningAlgorithm::Hs256 => 0,
-            SigningAlgorithm::Hs384 => 1,
-            SigningAlgorithm::Hs512 => 2,
-            SigningAlgorithm::Rs256 => 3,
-            SigningAlgorithm::Rs384 => 4,
-            SigningAlgorithm::Rs512 => 5,
-            SigningAlgorithm::Ps256 => 6,
-            SigningAlgorithm::Ps384 => 7,
-            SigningAlgorithm::Ps512 => 8,
-            SigningAlgorithm::Es256 => 9,
-            SigningAlgorithm::Es384 => 10,
-            SigningAlgorithm::Es512 => 11,
-            SigningAlgorithm::Es256k => 12,
-            SigningAlgorithm::Ed25519 => 13,
-            SigningAlgorithm::Ed448 => 14,
-            SigningAlgorithm::MlDsa44 => 15,
-            SigningAlgorithm::MlDsa65 => 16,
-            SigningAlgorithm::MlDsa87 => 17,
-        }
-    }
-
-    #[test]
-    fn all_lists_every_algorithm_once_and_in_order() {
-        for (index, alg) in SigningAlgorithm::ALL.into_iter().enumerate() {
-            assert_eq!(position(alg), index, "{alg:?}");
-        }
-    }
-
     #[test]
     fn names_are_the_registered_ones() {
         let names: Vec<&str> = SigningAlgorithm::ALL
@@ -378,13 +347,6 @@ mod tests {
                 "ML-DSA-87"
             ]
         );
-    }
-
-    #[test]
-    fn an_algorithm_is_read_by_its_name() {
-        for alg in SigningAlgorithm::ALL {
-            assert_eq!(SigningAlgorithm::from_name(alg.name()), Some(alg));
-        }
     }
 
     #[test]

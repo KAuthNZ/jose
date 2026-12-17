@@ -33,6 +33,26 @@ impl KeyMetadata {
 
         let key_ops = members.key_ops.map(KeyOps::read).transpose()?;
 
+        Self::coherent(alg, key_use, key_ops)
+    }
+
+    /// Values already typed, as a builder has them, held to the same rules as a read one.
+    pub(in crate::jwk) fn from_parts(
+        alg: Option<KeyAlg>,
+        key_use: Option<KeyUse>,
+        key_ops: Option<&[KeyOp]>,
+    ) -> Result<Self, KeyMetadataErrors> {
+        let key_ops = key_ops.map(KeyOps::from_ops).transpose()?;
+
+        Self::coherent(alg, key_use, key_ops)
+    }
+
+    /// Each one already judged by its own rules: none may contradict another.
+    fn coherent(
+        alg: Option<KeyAlg>,
+        key_use: Option<KeyUse>,
+        key_ops: Option<KeyOps>,
+    ) -> Result<Self, KeyMetadataErrors> {
         if let (Some(declared), Some(ops)) = (key_use, &key_ops)
             && ops.ops().iter().any(|op| op.key_use() != declared)
         {

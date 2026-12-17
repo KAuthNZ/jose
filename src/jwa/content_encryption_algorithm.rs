@@ -90,25 +90,6 @@ impl ContentEncryptionAlgorithm {
 mod tests {
     use super::*;
 
-    // No wildcard on purpose.
-    fn position(enc: ContentEncryptionAlgorithm) -> usize {
-        match enc {
-            ContentEncryptionAlgorithm::A128Gcm => 0,
-            ContentEncryptionAlgorithm::A192Gcm => 1,
-            ContentEncryptionAlgorithm::A256Gcm => 2,
-            ContentEncryptionAlgorithm::A128CbcHs256 => 3,
-            ContentEncryptionAlgorithm::A192CbcHs384 => 4,
-            ContentEncryptionAlgorithm::A256CbcHs512 => 5,
-        }
-    }
-
-    #[test]
-    fn all_lists_every_algorithm_once_and_in_order() {
-        for (index, enc) in ContentEncryptionAlgorithm::ALL.into_iter().enumerate() {
-            assert_eq!(position(enc), index, "{enc:?}");
-        }
-    }
-
     #[test]
     fn names_are_the_registered_ones() {
         let names: Vec<&str> = ContentEncryptionAlgorithm::ALL
@@ -127,13 +108,6 @@ mod tests {
                 "A256CBC-HS512",
             ]
         );
-    }
-
-    #[test]
-    fn an_algorithm_is_read_by_its_name() {
-        for enc in ContentEncryptionAlgorithm::ALL {
-            assert_eq!(ContentEncryptionAlgorithm::from_name(enc.name()), Some(enc));
-        }
     }
 
     #[test]

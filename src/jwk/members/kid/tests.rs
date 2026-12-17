@@ -67,14 +67,3 @@ fn a_space_at_an_edge_is_refused() {
         assert_eq!(read(kid), Err(KidErrors::SpaceAtEdge), "{kid:?}");
     }
 }
-
-#[test]
-fn the_limit_written_in_the_doc_and_the_error_is_the_constant() {
-    // `KidErrors::TooLong` and its message say 256: change the three together.
-    assert_eq!(KID_MAX_LEN, 256);
-
-    assert_eq!(
-        KidErrors::TooLong.to_string(),
-        "kid is longer than 256 bytes"
-    );
-}

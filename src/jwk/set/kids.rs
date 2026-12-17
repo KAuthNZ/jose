@@ -1,6 +1,6 @@
 use crate::jwk::key::Jwk;
 
-use crate::jwk::key::Holds;
+use crate::jwk::key::JwkHolds;
 
 use super::errors::JwkSetErrors;
 
@@ -12,7 +12,7 @@ use super::errors::JwkSetErrors;
 /// `index` is each key's place in `keys`, kept from before the keys left out were removed.
 pub(super) fn kids<M>(keys: &[(usize, Jwk<M>)]) -> Result<(), JwkSetErrors>
 where
-    M: Holds,
+    M: JwkHolds,
 {
     if keys.len() < 2 {
         return Ok(());

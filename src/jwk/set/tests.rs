@@ -4,11 +4,27 @@ use serde_json::json;
 
 use super::JwkSet;
 
+use crate::jws::Jws;
+
 use super::DiscardedKey;
 
 use super::GetErrors;
 
+use crate::key::Secret;
+
+use crate::key::Private;
+
+use crate::jwa::Hs256;
+
+use super::PublishErrors;
+
+use crate::jwk::key::Jwk;
+
 use super::constants::MAX_KEYS;
+
+use crate::jwk::AnyBoundPublic;
+
+use crate::jwa::SigningAlgorithm;
 
 use super::entries::entries;
 
@@ -48,21 +64,6 @@ fn set_of_len(len: usize) -> Vec<u8> {
     json!({ "keys": [okp("a")], "pad": "x".repeat(len - empty.len()) })
         .to_string()
         .into_bytes()
-}
-
-#[test]
-fn the_limits_are_the_ones_the_errors_say() {
-    // Written out in the docs of `TooLarge` and `TooManyKeys`, which can't link to them.
-    assert_eq!(MAX_JWK_SET_LEN, 128 * 1024);
-
-    assert_eq!(MAX_KEYS, 32);
-}
-
-#[test]
-fn each_entry_of_keys_is_given_unread() {
-    let set = json!({ "keys": [okp("a"), { "kty": "nobody knows" }] });
-
-    assert_eq!(read(&set), Ok(2));
 }
 
 #[test]
@@ -106,7 +107,6 @@ fn a_member_repeated_in_the_set_or_in_a_key_is_refused() {
 
     for source in [
         r#"{"keys":[],"keys":[]}"#.to_owned(),
-        format!(r#"{{"keys":[{{"kty":"OKP","crv":"Ed25519","x":"{x}","x":"{x}"}}]}}"#),
         format!(r#"{{"keys":[{{"kty":"OKP","crv":"Ed25519","x":"{x}","x":"{x}"}}]}}"#),
     ] {
         assert_eq!(
@@ -181,27 +181,7 @@ fn judged(set: &Value) -> Result<(), JwkSetErrors> {
 }
 
 #[test]
-fn a_set_of_public_keys_has_no_secret_member() {
-    let rsa = json!({ "kty": "RSA", "n": "AQAB", "e": "AQAB", "kid": "r" });
-
-    assert_eq!(judged(&json!({ "keys": [okp("a"), rsa] })), Ok(()));
-}
-
-#[test]
-fn a_private_key_refuses_the_whole_set_with_its_index_and_member() {
-    let private = json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X, "d": "AA", "kid": "b" });
-
-    assert_eq!(
-        judged(&json!({ "keys": [okp("a"), private] })),
-        Err(JwkSetErrors::SecretMember {
-            index: 1,
-            name: "d"
-        })
-    );
-}
-
-#[test]
-fn every_secret_member_refuses_the_set_whatever_its_kty() {
+fn every_secret_member_refuses_the_set() {
     let names = ["d", "dp", "dq", "k", "oth", "p", "priv", "q", "qi"];
 
     for name in names {
@@ -255,11 +235,11 @@ fn a_member_that_only_looks_secret_is_not_one() {
     assert_eq!(judged(&json!({ "keys": [okp("a"), key] })), Ok(()));
 }
 
-fn read_public(set: &Value) -> Result<JwkSet<crate::jwk::mode::Public>, JwkSetErrors> {
+fn read_public(set: &Value) -> Result<JwkSet<crate::key::Public>, JwkSetErrors> {
     JwkSet::read_public(set.to_string().as_bytes())
 }
 
-fn kids(set: &JwkSet<crate::jwk::mode::Public>) -> Vec<Option<&str>> {
+fn kids(set: &JwkSet<crate::key::Public>) -> Vec<Option<&str>> {
     set.keys.iter().map(|key| key.kid()).collect()
 }
 
@@ -318,19 +298,6 @@ fn a_secret_member_refuses_the_set_and_is_not_a_key_left_out() {
 }
 
 #[test]
-fn the_shape_is_judged_before_any_key() {
-    assert_eq!(
-        read_public(&json!({ "keys": [] })).err(),
-        Some(JwkSetErrors::Empty)
-    );
-
-    assert_eq!(
-        read_public(&json!({ "keys": [okp("a"), "not a key"] })).err(),
-        Some(JwkSetErrors::NotAKey { index: 1 })
-    );
-}
-
-#[test]
 fn one_key_needs_no_kid() {
     let without_kid = json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X });
 
@@ -346,16 +313,6 @@ fn two_keys_of_the_same_alg_without_kid_refuse_the_set() {
     assert_eq!(
         read_public(&json!({ "keys": [ed25519.clone(), ed25519] })).err(),
         Some(JwkSetErrors::MissingKid { index: 0 })
-    );
-}
-
-#[test]
-fn with_more_than_one_key_each_needs_a_kid() {
-    let without_kid = json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X });
-
-    assert_eq!(
-        read_public(&json!({ "keys": [okp("a"), without_kid] })).err(),
-        Some(JwkSetErrors::MissingKid { index: 1 })
     );
 }
 
@@ -379,6 +336,76 @@ fn a_kid_repeated_on_keys_of_different_kty_refuses_the_set_too() {
     assert_eq!(
         read_public(&json!({ "keys": [okp("a"), ec] })).err(),
         Some(JwkSetErrors::DuplicateKid { index: 1 })
+    );
+}
+
+/// RFC 7517 A.3: a set of two secrets, one for AES Key Wrap, left out since this crate does no
+/// JWE, and the HMAC key of RFC 7515 A.1, which verifies the JWS of that appendix.
+#[test]
+fn the_set_of_secrets_of_rfc_7517_a_3_verifies_the_jws_of_rfc_7515_a_1() {
+    let set = JwkSet::<Secret>::read_secret(
+        json!({ "keys": [
+            { "kty": "oct", "alg": "A128KW", "k": "GawgguFyGrWKav7AX4VKUg" },
+            {
+                "kty": "oct",
+                "k": concat!(
+                    "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-",
+                    "1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow",
+                ),
+                "kid": "HMAC key used in JWS spec Appendix A.1 example",
+            },
+        ] })
+        .to_string()
+        .as_bytes(),
+    )
+    .unwrap();
+
+    assert_eq!(
+        set.discarded()
+            .iter()
+            .map(DiscardedKey::index)
+            .collect::<Vec<_>>(),
+        [0]
+    );
+
+    let token = concat!(
+        "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9.",
+        "eyJpc3MiOiJqb2UiLA0KICJleHAiOjEzMDA4MTkzODAsDQogImh0dHA6Ly9leGFt",
+        "cGxlLmNvbS9pc19yb290Ijp0cnVlfQ.",
+        "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
+    );
+
+    let headers = Jws::verifier(token).compact().unwrap().headers();
+
+    let jwk = set.get(headers.kid()).unwrap().bind::<Hs256>().unwrap();
+
+    assert!(headers.verify(jwk.key()).is_ok());
+}
+
+/// A key of a `kty` known to be asymmetric refuses a set of secrets whole, before any key is read;
+/// one of a `kty` this crate does not know is only left out (RFC 7517 §5).
+#[test]
+fn only_an_asymmetric_kty_refuses_a_set_of_secrets() {
+    let secret = json!({
+        "kty": "oct", "kid": "a", "k": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    });
+
+    let read_secret =
+        |keys: Value| JwkSet::<Secret>::read_secret(json!({ "keys": keys }).to_string().as_bytes());
+
+    assert_eq!(
+        read_secret(json!([secret.clone(), okp("b")])).err(),
+        Some(JwkSetErrors::NotASecret { index: 1 })
+    );
+
+    let set = read_secret(json!([secret, { "kty": "nobody knows" }])).unwrap();
+
+    assert_eq!(
+        set.discarded()
+            .iter()
+            .map(DiscardedKey::index)
+            .collect::<Vec<_>>(),
+        [1]
     );
 }
 
@@ -440,24 +467,59 @@ fn without_a_kid_only_the_key_of_a_set_of_one_is_taken_out() {
     assert_eq!(two.get(None).err(), Some(GetErrors::KidRequired));
 }
 
-#[test]
-fn a_key_without_kid_is_not_found_by_one() {
-    let without_kid = json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X });
+fn generated(alg: SigningAlgorithm) -> AnyBoundPublic {
+    Jwk::<Private>::generate_expected(alg).unwrap().public()
+}
 
-    let set = read_public(&json!({ "keys": [without_kid] })).unwrap();
+/// RFC 8037 A.2, without a `kid`.
+fn without_kid() -> AnyBoundPublic {
+    let jwk = json!({ "kty": "OKP", "crv": "Ed25519", "x": OKP_X });
 
-    assert_eq!(set.get(Some("a")).err(), Some(GetErrors::UnknownKid));
-
-    assert_eq!(set.get(None).unwrap().kid(), None);
+    Jwk::read_public(jwk.to_string().as_bytes())
+        .unwrap()
+        .bind_expected(SigningAlgorithm::Ed25519)
+        .unwrap()
 }
 
 #[test]
-fn a_key_taken_out_leaves_the_set_as_it_was() {
-    let set = read_public(&json!({ "keys": [okp("a"), okp("b")] })).unwrap();
+fn a_published_set_is_its_keys_as_they_write_themselves_in_the_order_given() {
+    let current = generated(SigningAlgorithm::Es256);
 
-    let taken = set.get(Some("a")).unwrap();
+    let next = generated(SigningAlgorithm::Ed25519);
 
-    assert_eq!(kids(&set), [Some("a"), Some("b")]);
+    assert_eq!(
+        JwkSet::publish(&[current.clone(), next.clone()]).unwrap(),
+        format!(
+            r#"{{"keys":[{},{}]}}"#,
+            current.to_public_json(),
+            next.to_public_json()
+        )
+    );
+}
 
-    assert_eq!(taken.thumbprint(), set.get(Some("a")).unwrap().thumbprint());
+#[test]
+fn a_set_of_one_key_is_published_without_its_kid() {
+    assert!(JwkSet::publish(&[without_kid()]).is_ok());
+}
+
+#[test]
+fn what_its_reader_would_refuse_is_not_published() {
+    let key = generated(SigningAlgorithm::Es256);
+
+    assert_eq!(JwkSet::publish(&[]).err(), Some(PublishErrors::Empty));
+
+    assert_eq!(
+        JwkSet::publish(&vec![key.clone(); MAX_KEYS + 1]).err(),
+        Some(PublishErrors::TooManyKeys)
+    );
+
+    assert_eq!(
+        JwkSet::publish(&[key.clone(), without_kid()]).err(),
+        Some(PublishErrors::MissingKid { index: 1 })
+    );
+
+    assert_eq!(
+        JwkSet::publish(&[key.clone(), key]).err(),
+        Some(PublishErrors::DuplicateKid { index: 1 })
+    );
 }

@@ -4,9 +4,11 @@ use crate::jwa::Hs384;
 
 use crate::jwa::Hs512;
 
+use crate::key::Key;
+
 use crate::jwk::key::Jwk;
 
-use crate::jwk::mode::Secret;
+use crate::key::Secret;
 
 use crate::jwa::SigningAlgorithm;
 
@@ -14,11 +16,15 @@ use crate::jwk::key::UnboundMaterial;
 
 use crate::jwa::TypedSigningAlgorithm;
 
+use crate::key::material::OctSecretKey;
+
 use crate::jwk::key_types::AnySecretKey;
 
 use super::bound::Bound;
 
 use super::admits::admits;
+
+use super::declared::declared;
 
 use super::errors::BindErrors;
 
@@ -56,20 +62,27 @@ impl Jwk<Secret> {
     pub fn bind<A>(self) -> Result<Jwk<Secret<A>>, BindErrors>
     where
         A: TypedSigningAlgorithm,
-        Secret<A>: Bound<From = AnySecretKey>,
+        Secret<A>: Bound<From = AnySecretKey, Held = OctSecretKey>,
     {
         let UnboundMaterial {
             material,
             candidates,
+            ..
         } = self.held;
 
         admits::<A>(&candidates)?;
 
-        let held = Secret::<A>::take(material).ok_or(BindErrors::MaterialAndCandidates)?;
+        let held = Secret::<A>::take(material)?;
+
+        let key = Key::from_secret(held).map_err(|_| BindErrors::MaterialAndCandidates)?;
 
         Ok(Jwk {
+            held: key,
+
             kid: self.kid,
-            held,
+            key_ops: self.key_ops,
+            #[cfg(feature = "x509")]
+            certificates: self.certificates,
         })
     }
 
@@ -96,11 +109,24 @@ impl Jwk<Secret> {
             | SigningAlgorithm::Ps384
             | SigningAlgorithm::Ps512 => Err(BindErrors::NotACandidate),
 
-            SigningAlgorithm::Es256k
-            | SigningAlgorithm::Ed448
-            | SigningAlgorithm::MlDsa44
-            | SigningAlgorithm::MlDsa65
-            | SigningAlgorithm::MlDsa87 => Err(BindErrors::Unsupported),
+            #[cfg(feature = "ml-dsa")]
+            SigningAlgorithm::MlDsa44 | SigningAlgorithm::MlDsa65 | SigningAlgorithm::MlDsa87 => {
+                Err(BindErrors::NotACandidate)
+            }
+
+            #[cfg(not(feature = "ml-dsa"))]
+            SigningAlgorithm::MlDsa44 | SigningAlgorithm::MlDsa65 | SigningAlgorithm::MlDsa87 => {
+                Err(BindErrors::Unsupported)
+            }
+
+            SigningAlgorithm::Es256k | SigningAlgorithm::Ed448 => Err(BindErrors::Unsupported),
         }
+    }
+
+    /// The key for the algorithm it declared for itself, as `bind_declared` of a private key.
+    pub fn bind_declared(self) -> Result<AnyBoundSecret, BindErrors> {
+        let alg = declared(&self.held)?;
+
+        self.bind_expected(alg)
     }
 }

@@ -1,12 +1,12 @@
 use crate::jwa::Algorithm;
 
-use crate::jwk::mode::Public;
+use crate::key::Public;
 
-use crate::jwk::mode::Secret;
+use crate::key::Secret;
 
-use crate::jwk::mode::Private;
+use crate::key::Private;
 
-use crate::jwk::members::KeyOp;
+use crate::jwk::mode::KeyMode;
 
 use crate::jwk::members::KeyAlg;
 
@@ -52,13 +52,19 @@ impl Candidates {
         Self::of::<Secret>(key.shape(), metadata)
     }
 
-    /// What the key allows first: every algorithm that takes its `kty` and curve, that has a
-    /// place in its mode and, for a secret, that its size reaches. Then `alg`, `use` and
-    /// `key_ops` narrow it, each with its own error.
+    /// A key whose type requires `alg` and declares none is refused first. Then what the key
+    /// allows: every algorithm that takes its `kty` and curve, that has a place in its mode, for
+    /// a secret that its size reaches and for an AKP key that gives its public keys that length.
+    /// Then `alg`, `use` and `key_ops` narrow it, each with its own error. Only for a mode read unbound: bound, the
+    /// algorithm is its type and there is nothing left to narrow.
     pub(super) fn of<M>(shape: KeyShape, metadata: &KeyMetadata) -> Result<Self, FitErrors>
     where
-        M: ModeOperations,
+        M: KeyMode + ModeOperations,
     {
+        if shape.kty().requires_alg() && metadata.alg().is_none() {
+            return Err(FitErrors::MissingAlg);
+        }
+
         let (kty, crv) = (shape.kty(), shape.crv());
 
         let mut algs: Vec<KeyAlg> = Algorithm::all()
@@ -69,6 +75,11 @@ impl Candidates {
                 shape
                     .secret_len()
                     .is_none_or(|len| Self::secret_fits(*alg, len))
+            })
+            .filter(|alg| {
+                shape
+                    .public_len()
+                    .is_none_or(|len| Self::public_fits(*alg, len))
             })
             .collect();
 
@@ -94,7 +105,7 @@ impl Candidates {
 
         if let Some(key_ops) = metadata.key_ops() {
             algs.retain(|candidate| {
-                M::operations(*candidate).is_some_and(|done| Self::declares(key_ops.ops(), done))
+                M::operations(*candidate).is_some_and(|done| key_ops.fits(done))
             });
 
             if algs.is_empty() {
@@ -115,11 +126,14 @@ impl Candidates {
         }
     }
 
-    /// Nothing the key doesn't do, and nothing at all only where it does nothing of its own: an
-    /// ES256 public key with an empty `key_ops` says it verifies nothing, an ECDH-ES one says
-    /// what it is.
-    fn declares(key_ops: &[KeyOp], done: &[KeyOp]) -> bool {
-        key_ops.iter().all(|op| done.contains(op)) && key_ops.is_empty() == done.is_empty()
+    /// Whether a public key of `len` bytes is of the length `alg` gives its public keys (RFC 9964
+    /// §5 for ML-DSA).
+    fn public_fits(alg: KeyAlg, len: usize) -> bool {
+        match alg.algorithm() {
+            Algorithm::Signing(alg) => alg.public_key_len() == Some(len),
+
+            Algorithm::KeyManagement(_) => false,
+        }
     }
 
     pub(crate) fn contains(&self, alg: KeyAlg) -> bool {

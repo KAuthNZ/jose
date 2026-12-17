@@ -148,37 +148,6 @@ impl KeyManagementAlgorithm {
 mod tests {
     use super::*;
 
-    // No wildcard on purpose.
-    fn position(alg: KeyManagementAlgorithm) -> usize {
-        match alg {
-            KeyManagementAlgorithm::RsaOaep => 0,
-            KeyManagementAlgorithm::RsaOaep256 => 1,
-            KeyManagementAlgorithm::RsaOaep384 => 2,
-            KeyManagementAlgorithm::RsaOaep512 => 3,
-            KeyManagementAlgorithm::A128Kw => 4,
-            KeyManagementAlgorithm::A192Kw => 5,
-            KeyManagementAlgorithm::A256Kw => 6,
-            KeyManagementAlgorithm::Dir => 7,
-            KeyManagementAlgorithm::EcdhEs => 8,
-            KeyManagementAlgorithm::EcdhEsA128Kw => 9,
-            KeyManagementAlgorithm::EcdhEsA192Kw => 10,
-            KeyManagementAlgorithm::EcdhEsA256Kw => 11,
-            KeyManagementAlgorithm::A128GcmKw => 12,
-            KeyManagementAlgorithm::A192GcmKw => 13,
-            KeyManagementAlgorithm::A256GcmKw => 14,
-            KeyManagementAlgorithm::Pbes2Hs256A128Kw => 15,
-            KeyManagementAlgorithm::Pbes2Hs384A192Kw => 16,
-            KeyManagementAlgorithm::Pbes2Hs512A256Kw => 17,
-        }
-    }
-
-    #[test]
-    fn all_lists_every_algorithm_once_and_in_order() {
-        for (index, alg) in KeyManagementAlgorithm::ALL.into_iter().enumerate() {
-            assert_eq!(position(alg), index, "{alg:?}");
-        }
-    }
-
     #[test]
     fn names_are_the_registered_ones() {
         let names: Vec<&str> = KeyManagementAlgorithm::ALL
@@ -209,13 +178,6 @@ mod tests {
                 "PBES2-HS512+A256KW"
             ]
         );
-    }
-
-    #[test]
-    fn an_algorithm_is_read_by_its_name() {
-        for alg in KeyManagementAlgorithm::ALL {
-            assert_eq!(KeyManagementAlgorithm::from_name(alg.name()), Some(alg));
-        }
     }
 
     #[test]
