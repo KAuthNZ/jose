@@ -2,6 +2,7 @@
 name = "kauthnz-jose"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
 license = "MIT OR Apache-2.0"
 description = "JWS, JWK and JWT where the algorithm belongs to the key"
 repository = "https://github.com/KAuthNZ/jose"
@@ -42,7 +43,7 @@ x509 = ["dep:x509-cert"]
 # Without `derive`: each type writes and reads itself through its own name, so the text lives
 # in one place.
 [dependencies.serde]
-version = "1.0.229"
+version = "1.0.230"
 
 # Every JOSE header, JWK and claims set is read through it, with its own checks on top for repeated
 # member names.
@@ -92,7 +93,7 @@ default-features = false
 features = ["ecdsa", "precomputed-tables", "std"]
 
 [dependencies.p521]
-version = "0.14.0"
+version = "0.14.1"
 default-features = false
 features = ["ecdsa", "precomputed-tables", "std"]
 
@@ -173,7 +174,7 @@ default-features = false
 # Only for the tests and the doc examples: claims read as a type of yours, derived as an
 # application derives it. The library itself never derives.
 [dev-dependencies.serde]
-version = "1.0.229"
+version = "1.0.230"
 features = ["derive"]
 
 [lints.rust]
