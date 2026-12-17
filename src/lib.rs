@@ -1,3 +1,6 @@
+#![doc = include_str!("../README.md")]
+#![cfg_attr(docsrs, feature(doc_cfg))]
+
 #[cfg(all(feature = "rust_crypto", feature = "aws-lc-rs"))]
 compile_error!(
     "`rust_crypto` and `aws-lc-rs` are two backends, one or the other: to sign and verify with \
