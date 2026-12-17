@@ -32,10 +32,6 @@ use kauthnz_jose::jws::HeaderBuilder;
 
 use kauthnz_jose::jwk::EcCurveErrors;
 
-use kauthnz_jose::jwk::AnyBoundPublic;
-
-use kauthnz_jose::jwk::AnyBoundSecret;
-
 use kauthnz_jose::jwk::CoherenceErrors;
 
 use kauthnz_jose::jwk::KeyMetadataErrors;
@@ -177,54 +173,23 @@ fn opened(keys: Keys, token: &str) -> Result<(), Box<dyn Error>> {
     let headers = Jws::verifier(token).compact()?.headers();
 
     match keys {
-        Keys::Published(set) => match set.get(headers.kid())?.bind_declared()? {
-            AnyBoundPublic::Es256(jwk) => verified(headers, jwk.key()),
+        Keys::Published(set) => {
+            let jwk = set.get(headers.kid())?.bind_declared()?;
 
-            AnyBoundPublic::Es384(jwk) => verified(headers, jwk.key()),
+            verified(headers, &jwk)
+        }
 
-            AnyBoundPublic::Es512(jwk) => verified(headers, jwk.key()),
+        Keys::Secret(jwk) => {
+            let jwk = jwk.bind_declared()?;
 
-            AnyBoundPublic::Rs256(jwk) => verified(headers, jwk.key()),
+            verified(headers, &jwk)
+        }
 
-            AnyBoundPublic::Rs384(jwk) => verified(headers, jwk.key()),
+        Keys::Secrets(set) => {
+            let jwk = set.get(headers.kid())?.bind_declared()?;
 
-            AnyBoundPublic::Rs512(jwk) => verified(headers, jwk.key()),
-
-            AnyBoundPublic::Ps256(jwk) => verified(headers, jwk.key()),
-
-            AnyBoundPublic::Ps384(jwk) => verified(headers, jwk.key()),
-
-            AnyBoundPublic::Ps512(jwk) => verified(headers, jwk.key()),
-
-            AnyBoundPublic::Ed25519(jwk) => verified(headers, jwk.key()),
-
-            #[cfg(feature = "ml-dsa")]
-            AnyBoundPublic::MlDsa44(jwk) => verified(headers, jwk.key()),
-
-            #[cfg(feature = "ml-dsa")]
-            AnyBoundPublic::MlDsa65(jwk) => verified(headers, jwk.key()),
-
-            #[cfg(feature = "ml-dsa")]
-            AnyBoundPublic::MlDsa87(jwk) => verified(headers, jwk.key()),
-        },
-
-        Keys::Secret(jwk) => secret(jwk, headers),
-
-        Keys::Secrets(set) => secret(set.get(headers.kid())?, headers),
-    }
-}
-
-/// The secret bound to the `alg` it declares, then the JWS verified.
-fn secret(
-    jwk: Jwk<Secret>,
-    headers: HeaderBuilder<UnverifiedCompact<'_>>,
-) -> Result<(), Box<dyn Error>> {
-    match jwk.bind_declared()? {
-        AnyBoundSecret::Hs256(jwk) => verified(headers, jwk.key()),
-
-        AnyBoundSecret::Hs384(jwk) => verified(headers, jwk.key()),
-
-        AnyBoundSecret::Hs512(jwk) => verified(headers, jwk.key()),
+            verified(headers, &jwk)
+        }
     }
 }
 

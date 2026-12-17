@@ -13,6 +13,6 @@ commit `a3d5d1423f2592d6646836a45a21a1b209da9f4d` (2026-10-23), under the Apache
 | `rsa_pss_2048_sha256_mgf1_32_test.json`, `rsa_pss_{2048,4096}_sha384_mgf1_48_test.json`, `rsa_pss_4096_sha512_mgf1_{64,32}_test.json` | `tests/jws/wycheproof/rsa.rs`; the salt of 32 bytes under SHA-512, valid for Wycheproof, is refused (RFC 7518 §3.5) |
 | `mldsa_44_verify_test.json`, `mldsa_65_verify_test.json`, `mldsa_87_verify_test.json` | `tests/jws/wycheproof/ml_dsa.rs`, with the feature `ml-dsa`; its keys of another length are refused when read, and its signatures under a context, valid for Wycheproof, are refused (RFC 9964 §5) |
 | `json_web_signature_test.json` | `tests/jws/wycheproof/json_web_signature.rs`; where it and this crate part is listed there, each with its reason |
-| `json_web_key_test.json` | `tests/jwk/wycheproof/json_web_key.rs`; each refused key with its reason, and the set of two secrets, valid for Wycheproof, refused: this crate reads only the published set, of public keys |
+| `json_web_key_test.json` | `tests/jwk/wycheproof/json_web_key.rs`; each refused key with its reason, the sets of secrets read by `JwkSet::read_secret`, and tcId 4, invalid for Wycheproof, opened: its second secret, not canonical base64url, is left out, and the key left signed the token |
 
 To refresh them, download the same files from a newer commit and update the hash above.

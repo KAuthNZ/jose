@@ -880,6 +880,10 @@ The integration tests use the public API only:
 - [`tests/jwk/jwks_lifecycle.rs`](https://github.com/KAuthNZ/jose/blob/main/tests/jwk/jwks_lifecycle.rs):
   selects keys of three algorithms by `kid`, keeps the previous key after a rotation, skips an
   unreadable key, and rejects a published set that contains a private key.
+- [`tests/jws/embedded_jwk.rs`](https://github.com/KAuthNZ/jose/blob/main/tests/jws/embedded_jwk.rs):
+  signs with a runtime-bound key that embeds its public key, as in a DPoP proof, under every
+  algorithm. The verifier accepts the header `alg` only from an allowlist, binds the embedded key,
+  and checks the `kid` and the thumbprint.
 
 ## ML-DSA (experimental)
 
