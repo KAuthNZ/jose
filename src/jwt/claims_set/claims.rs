@@ -50,8 +50,8 @@ use super::claims_expectation_errors::ClaimsExpectationErrors;
 
 /// The claims set of a JWT (RFC 7519 §4), and `S` what is known of it: [`Unverified`] as it came,
 /// NOT authenticated, read to choose the key and whether to verify (`iss`), never to act on it;
-/// [`Verified`](crate::jws::Verified) once the signature over it is proven; [`Expected`] what
-/// you expect of it, set while verifying; [`Unsigned`] what you write, before the key signs it.
+/// [`Verified`] once the signature over it is proven; [`Expected`] what you expect of it, set
+/// while verifying; [`Unsigned`] what you write, before the key signs it.
 ///
 /// Each registered claim with its type, and one of the wrong type, `null` included, refused:
 /// never taken for absent. Every other member as it came, except one that is `null`: a claim with
