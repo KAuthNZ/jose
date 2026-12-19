@@ -343,6 +343,30 @@ let jwk = set.get(Some("2026-12"))?.bind::<Ed25519>()?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+### Check a set against declared algorithms
+
+```rust
+use kauthnz_jose::jwk::JwkSet;
+
+use kauthnz_jose::jwa::Algorithm;
+
+use kauthnz_jose::jwa::SigningAlgorithm;
+
+// A client registers its keys and the algorithm it signs with.
+let jwks = br#"{"keys":[
+    {"kty":"OKP","crv":"Ed25519","kid":"2026-12",
+     "x":"11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"}
+]}"#;
+
+let set = JwkSet::read_public(jwks)?;
+
+// Some key takes it, after its `kty`, curve, `alg`, `use` and `key_ops`.
+assert!(set.admits(Algorithm::Signing(SigningAlgorithm::Ed25519)));
+
+assert!(!set.admits(Algorithm::Signing(SigningAlgorithm::Es256)));
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
 ### Read a set of secret keys
 
 ```rust
