@@ -1173,7 +1173,8 @@ Rust 1.88.
 ## Versioning
 
 The crate follows semantic versioning. Before 1.0, a minor version can contain breaking changes:
-0.1 to 0.2 can break the API, 0.1.0 to 0.1.1 cannot.
+0.1 to 0.2 can break the API, 0.1.0 to 0.1.1 cannot. The changes of each version are in
+[CHANGELOG.md](https://github.com/KAuthNZ/jose/blob/main/CHANGELOG.md).
 
 Planned for 0.2: JWE and the JWS JSON Serialization.
 
