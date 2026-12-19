@@ -4,6 +4,8 @@ mod read;
 
 mod kids;
 
+mod admits;
+
 mod errors;
 
 mod entries;

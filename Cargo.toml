@@ -1,6 +1,6 @@
 [package]
 name = "kauthnz-jose"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT OR Apache-2.0"
@@ -78,6 +78,13 @@ version = "3.0.0"
 default-features = false
 features = ["zeroize", "fast"]
 
+# Never used here: the floor of the one ed25519-dalek brings, which asks only for 5.0.0. 5.1.0
+# fixes RUSTSEC-2026-0620, the scalar multiplication of its AVX-512 backend. No feature of its own:
+# ed25519-dalek asks for the ones it needs.
+[dependencies.curve25519-dalek]
+version = "5.1.0"
+default-features = false
+
 # P-256, P-384 and P-521: a point read only when it is on its curve, and a `d` only when it is the
 # one of that point. `precomputed-tables` for the multiples of the generator, computed once per
 # process and read in constant time: a P-256 signature in a third of the time. `std` is what
@@ -120,7 +127,7 @@ features = ["pkcs1v15"]
 # To compare in constant time the dp, dq and qi of a JWK with the ones the backend computes.
 # Already in the tree through elliptic-curve and rsa.
 [dependencies.crypto-bigint]
-version = "0.7.11"
+version = "0.7.12"
 default-features = false
 features = ["alloc", "zeroize"]
 

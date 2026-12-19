@@ -20,6 +20,8 @@ use super::PublishErrors;
 
 use crate::jwk::key::Jwk;
 
+use crate::jwa::Algorithm;
+
 use super::constants::MAX_KEYS;
 
 use crate::jwk::AnyBoundPublic;
@@ -33,6 +35,8 @@ use super::errors::JwkSetErrors;
 use crate::jwk::key::JwkErrors;
 
 use super::constants::MAX_JWK_SET_LEN;
+
+use crate::jwa::KeyManagementAlgorithm;
 
 use super::secret_members::no_secret_members;
 
@@ -465,6 +469,49 @@ fn without_a_kid_only_the_key_of_a_set_of_one_is_taken_out() {
     let two = read_public(&json!({ "keys": [okp("a"), okp("b")] })).unwrap();
 
     assert_eq!(two.get(None).err(), Some(GetErrors::KidRequired));
+}
+
+/// RFC 7517 A.1: an EC key declared for encryption and an RSA key declared for RS256. The set
+/// admits what one of its keys admits, after what each one declared: `use` leaves the first to
+/// key agreement, `alg` the second to one signature algorithm.
+#[test]
+fn a_set_admits_what_one_of_its_keys_admits() {
+    let set = read_public(&json!({ "keys": [
+        {
+            "kty": "EC", "crv": "P-256", "use": "enc", "kid": "1",
+            "x": "MKBCTNIcKUSDii11ySs3526iDZ8AiTo7Tu6KPAqv7D4",
+            "y": "4Etl6SRW2YiLUrN5vfvVHuhp7x8PxltmWWlbbM4IFyM",
+        },
+        {
+            "kty": "RSA", "e": "AQAB", "alg": "RS256", "kid": "2011-04-29",
+            "n": concat!(
+                "0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx",
+                "4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMs",
+                "tn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2",
+                "QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbI",
+                "SD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqb",
+                "w0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw",
+            ),
+        },
+    ] }))
+    .unwrap();
+
+    assert!(set.discarded().is_empty());
+
+    use KeyManagementAlgorithm as Km;
+    use SigningAlgorithm as Sig;
+
+    for (alg, admitted) in [
+        (Algorithm::KeyManagement(Km::EcdhEs), true),
+        (Algorithm::KeyManagement(Km::EcdhEsA128Kw), true),
+        (Algorithm::Signing(Sig::Rs256), true),
+        (Algorithm::Signing(Sig::Es256), false),
+        (Algorithm::Signing(Sig::Ps256), false),
+        (Algorithm::KeyManagement(Km::RsaOaep), false),
+        (Algorithm::Signing(Sig::Hs256), false),
+    ] {
+        assert_eq!(set.admits(alg), admitted, "{alg:?}");
+    }
 }
 
 fn generated(alg: SigningAlgorithm) -> AnyBoundPublic {
