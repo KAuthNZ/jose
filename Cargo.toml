@@ -127,7 +127,7 @@ features = ["pkcs1v15"]
 # To compare in constant time the dp, dq and qi of a JWK with the ones the backend computes.
 # Already in the tree through elliptic-curve and rsa.
 [dependencies.crypto-bigint]
-version = "0.7.11"
+version = "0.7.12"
 default-features = false
 features = ["alloc", "zeroize"]
 
